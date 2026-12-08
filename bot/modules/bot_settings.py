@@ -137,7 +137,7 @@ DEFAULT_DESP = {
     "FFMPEG_CMDS": "Custom FFmpeg command presets. Dict format.",
     "FILELION_API": "FileLion.cc API key for direct download support.",
     "MEDIA_STORE": "Store media metadata for re-upload. Default: True.",
-    "FORCE_SUB_IDS": "Channel/Group IDs for force subscription. Space-separated.",
+    "FORCE_SUB_IDS": "Channel/Group IDs for force subscription. Custom button text: -100123 | UPDATE , -100456 | DISCUSS (comma-separated). Plain IDs (space-separated) also work.",
     "GOFILE_API": "Gofile.io API token for file uploads.",
     "GOFILE_FOLDER_ID": "Gofile.io folder ID for uploads.",
     "PIXELDRAIN_KEY": "PixelDrain API key for uploads.",
