@@ -1,7 +1,12 @@
 # ruff: noqa: F403, F405
 
 from pyrogram.filters import command, regex
-from pyrogram.handlers import CallbackQueryHandler, EditedMessageHandler, MessageHandler
+from pyrogram.handlers import (
+    CallbackQueryHandler,
+    ChatMemberUpdatedHandler,
+    EditedMessageHandler,
+    MessageHandler,
+)
 from pyrogram.types import BotCommand
 
 from ..core.config_manager import Config
@@ -81,6 +86,10 @@ def add_handlers():
         CallbackQueryHandler(
             edit_bot_settings, filters=regex("^botset") & CustomFilters.sudo
         )
+    )
+    TgClient.bot.add_handler(ChatMemberUpdatedHandler(chat_pm_joined), group=-1)
+    TgClient.bot.add_handler(
+        CallbackQueryHandler(chat_pm_verify, filters=regex("^chatpm"))
     )
     TgClient.bot.add_handler(
         MessageHandler(
