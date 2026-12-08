@@ -12,6 +12,7 @@ class Config:
     HELPER_STRINGS = ""
     BOT_MAX_TASKS = 0
     BOT_PM = False
+    CHAT_PM = False
     CMD_SUFFIX = ""
     COLORED_BTNS = True 
     DEFAULT_LANG = "en"
