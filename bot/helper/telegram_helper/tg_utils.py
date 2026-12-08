@@ -29,10 +29,26 @@ async def chat_info(channel_id):
         return None
 
 
+def parse_force_sub(ids):
+    # "-100123 | UPDATE , -100456 | DISCUSS"  ->  [("-100123", "UPDATE"), ("-100456", "DISCUSS")]
+    # "-100123 -100456" (old space-separated style) still works, with no custom text.
+    items = []
+    for part in str(ids).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "|" in part:
+            channel_id, label = part.split("|", 1)
+            items.append((channel_id.strip(), label.strip() or None))
+        else:
+            items.extend((channel_id, None) for channel_id in part.split())
+    return items
+
+
 async def forcesub(message, ids, button=None):
-    join_button = {}
+    join_button = []
     _msg = ""
-    for channel_id in ids.split():
+    for channel_id, label in parse_force_sub(ids):
         chat = await chat_info(channel_id)
         try:
             await chat.get_member(message.from_user.id)
@@ -41,7 +57,7 @@ async def forcesub(message, ids, button=None):
                 invite_link = f"https://t.me/{username}"
             else:
                 invite_link = chat.invite_link
-            join_button[chat.title] = invite_link
+            join_button.append((label or f"Join {chat.title}", invite_link))
         except RPCError as e:
             LOGGER.error(f"{e.NAME}: {e.MESSAGE} for {channel_id}")
         except Exception as e:
@@ -50,8 +66,8 @@ async def forcesub(message, ids, button=None):
         if button is None:
             button = ButtonMaker()
         _msg = "┠ Channel(s) pending to be joined, Join Now!"
-        for key, value in join_button.items():
-            button.url_button(f"Join {key}", value, "footer")
+        for text, link in join_button:
+            button.url_button(text, link, "footer")
     return _msg, button
 
 
@@ -69,7 +85,12 @@ async def check_botpm(message, button=None):
     except Exception:
         if button is None:
             button = ButtonMaker()
-        _msg = "┠ <i>Bot isn't Started in PM or Inbox (Private)</i>"
+        _msg = (
+            "┠ <b>Start the bot in DM</b> to receive your files and links.\n"
+            "<blockquote>1. Tap Start Bot Now, it opens the bot in DM\n"
+            "2. Press Start there\n"
+            "3. Come back and send your command again</blockquote>"
+        )
         button.url_button(
             "Start Bot Now", f"https://t.me/{TgClient.BNAME}?start=start", "header"
         )
@@ -91,7 +112,13 @@ async def check_chatpm(message, button=None):
             LOGGER.error(f"CHAT_PM: saved chat {chat_id} not usable: {e}")
     if button is None:
         button = ButtonMaker()
-    _msg = "┠ <i>Add the bot to your Channel and press Verify there</i>"
+    _msg = (
+        "┠ <b>Link your channel</b> to receive your files and links there.\n"
+        "<blockquote>1. Tap Join and add the bot to your channel as admin "
+        "(Post Messages permission)\n"
+        "2. Press Verify on the bot's message in your channel\n"
+        "3. Come back and send your command again</blockquote>"
+    )
     button.url_button(
         "Join",
         f"https://t.me/{TgClient.BNAME}?startchannel&admin=post_messages",
