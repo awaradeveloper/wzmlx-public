@@ -14,7 +14,12 @@ from ... import (
 from ...core.config_manager import Config
 from ..mirror_leech_utils.gdrive_utils.search import GoogleDriveSearch
 from ..telegram_helper.filters import CustomFilters
-from ..telegram_helper.tg_utils import check_botpm, forcesub, verify_token
+from ..telegram_helper.tg_utils import (
+    check_botpm,
+    check_chatpm,
+    forcesub,
+    verify_token,
+)
 from .bot_utils import get_telegraph_list, sync_to_async, safe_int
 from .files_utils import get_base_name, check_storage_threshold
 from .links_utils import is_gdrive_id
@@ -258,7 +263,11 @@ async def pre_task_check(message):
             _msg, button = await forcesub(message, ids, button)
             if _msg:
                 msg.append(_msg)
-        if Config.BOT_PM or user_dict.get("BOT_PM"):  # or config_dict['SAFE_MODE']:
+        if Config.CHAT_PM:
+            _msg, button = await check_chatpm(message, button)
+            if _msg:
+                msg.append(_msg)
+        elif Config.BOT_PM or user_dict.get("BOT_PM"):  # or config_dict['SAFE_MODE']:
             _msg, button = await check_botpm(message, button)
             if _msg:
                 msg.append(_msg)
