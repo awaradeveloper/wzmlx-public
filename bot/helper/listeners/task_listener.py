@@ -98,7 +98,7 @@ class TaskListener(TaskConfig):
         mode_name = "Leech" if self.is_leech else "Mirror"
         if self.bot_pm and self.is_super_chat:
             self.pm_msg = await send_message(
-                self.user_id,
+                self.pm_chat_id,
                 f"""➲ <b><u>Task Started :</u></b>
 ┃
 ┖ <b>Link:</b> <a href='{self.source_url}'>Click Here</a>
@@ -449,14 +449,14 @@ class TaskListener(TaskConfig):
             if self.bot_pm:
                 pmsg = msg
                 pmsg += "〶 <b><u>Action Performed :</u></b>\n"
-                pmsg += "⋗ <i>File(s) have been sent to User PM</i>\n\n"
+                pmsg += f"⋗ <i>File(s) have been sent to {'Your Channel' if Config.CHAT_PM else 'User PM'}</i>\n\n"
                 if self.is_super_chat:
                     await send_message(self.message, pmsg)
 
             if not files and not self.is_super_chat:
                 await send_message(self.message, msg)
             else:
-                log_chat = self.user_id if self.bot_pm else self.message
+                log_chat = self.pm_chat_id if self.bot_pm else self.message
                 msg += "〶 <b><u>Files List :</u></b>\n"
                 fmsg = ""
                 for index, (link, name) in enumerate(files.items(), start=1):
@@ -553,7 +553,7 @@ class TaskListener(TaskConfig):
             msg += f"\n┃\n┖ <b>Task By</b> → {self.tag}\n\n"
             group_msg = (
                 msg + "〶 <b><u>Action Performed :</u></b>\n"
-                "⋗ <i>Cloud link(s) have been sent to User PM</i>\n\n"
+                f"⋗ <i>Cloud link(s) have been sent to {'Your Channel' if Config.CHAT_PM else 'User PM'}</i>\n\n"
             )
 
             if multi_link_msg:
@@ -561,7 +561,7 @@ class TaskListener(TaskConfig):
                 msg += multi_link_msg + "\n"
 
             if self.bot_pm and self.is_super_chat:
-                await send_message(self.user_id, msg, button)
+                await send_message(self.pm_chat_id, msg, button)
 
             if hasattr(Config, "MIRROR_LOG_ID") and Config.MIRROR_LOG_ID:
                 await send_message(Config.MIRROR_LOG_ID, msg, button)
