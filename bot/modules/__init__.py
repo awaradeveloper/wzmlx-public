@@ -9,6 +9,7 @@ from .chat_permission import (
     remove_blacklist,
     black_listed,
 )
+from .chat_pm import chat_pm_joined, chat_pm_verify
 from .clone import clone_node
 from .exec import aioexecute, execute, clear
 from .file_selector import select, confirm_selection
@@ -64,6 +65,8 @@ __all__ = [
     "add_blacklist",
     "remove_blacklist",
     "black_listed",
+    "chat_pm_joined",
+    "chat_pm_verify",
     "clone_node",
     "aioexecute",
     "execute",

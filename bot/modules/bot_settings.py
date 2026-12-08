@@ -117,7 +117,7 @@ DEFAULT_DESP = {
     "HELPER_TOKENS": "Additional bot tokens for parallel task handling.",
     "BOT_MAX_TASKS": "Max tasks (including queued) the bot runs in parallel. 0 = unlimited.",
     "BOT_PM": "Send files/links to bot owner PM. Default: False.",
-    "CHAT_PM": "Send files/links to the user's own verified Group/Channel instead of bot PM. If True, BOT_PM is ignored. Default: False.",
+    "CHAT_PM": "Send files/links to the user's own verified Channel instead of bot PM. If True, BOT_PM is ignored. Default: False.",
     "CMD_SUFFIX": "Text appended to all bot commands. Useful for running multiple bot instances.",
     "COLORED_BTNS": "Use colored inline buttons. Default: False.",
     "DEFAULT_LANG": "Default bot language code. Default: en.",

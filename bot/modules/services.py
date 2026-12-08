@@ -94,7 +94,7 @@ async def start(_, message):
     elif Config.CHAT_PM:
         await send_message(
             message,
-            "<i>Add the bot to your Group/Channel and press Verify there. Bot will send your files and links to that chat.</i>",
+            "<i>Add the bot to your Channel and press Verify there. Bot will send your files and links to that channel.</i>",
             reply_markup,
             photo="IMAGES",
         )
