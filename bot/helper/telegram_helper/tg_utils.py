@@ -1,7 +1,7 @@
 from time import time
 from uuid import uuid4
 
-from pyrogram.enums import ChatAction
+from pyrogram.enums import ChatAction, ChatMemberStatus
 from pyrogram.errors import ChannelInvalid, PeerIdInvalid, RPCError, UserNotParticipant
 
 from ..ext_utils.links_utils import encode_slink
@@ -78,14 +78,23 @@ async def check_botpm(message, button=None):
 
 async def check_chatpm(message, button=None):
     user_id = message.from_user.id
-    if user_data.get(user_id, {}).get("CHAT_PM_ID"):
-        return None, button
+    if chat_id := user_data.get(user_id, {}).get("CHAT_PM_ID"):
+        try:
+            member = await TgClient.bot.get_chat_member(chat_id, TgClient.bot.me.id)
+            if member.status in (
+                ChatMemberStatus.OWNER,
+                ChatMemberStatus.ADMINISTRATOR,
+                ChatMemberStatus.MEMBER,
+            ):
+                return None, button
+        except Exception as e:
+            LOGGER.error(f"CHAT_PM: saved chat {chat_id} not usable: {e}")
     if button is None:
         button = ButtonMaker()
-    _msg = "┠ <i>Add the bot to your Group/Channel and press Verify there</i>"
+    _msg = "┠ <i>Add the bot to your Channel and press Verify there</i>"
     button.url_button(
         "Join",
-        f"https://t.me/{TgClient.BNAME}?startgroup&admin=post_messages+delete_messages",
+        f"https://t.me/{TgClient.BNAME}?startchannel&admin=post_messages",
         "header",
     )
     return _msg, button
