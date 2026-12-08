@@ -160,7 +160,9 @@ class TaskConfig:
             "FORUM",
         ]
         self.source_url = None
-        self.bot_pm = Config.BOT_PM or self.user_dict.get("BOT_PM")
+        self.bot_pm = (
+            False if Config.CHAT_PM else (Config.BOT_PM or self.user_dict.get("BOT_PM"))
+        )
         self.pm_msg = None
         self.file_details = {}
         self.mode = tuple()
