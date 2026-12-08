@@ -105,7 +105,7 @@ class TelegramUploader:
                 self._listener.user_dict.get(key) or getattr(Config, key, default),
             )
         if Config.CHAT_PM:
-            self._bot_pm = False
+            self._bot_pm = bool(self._listener.bot_pm)
 
         if self._thumb != "none" and not await aiopath.exists(self._thumb):
             self._thumb = None
@@ -282,9 +282,9 @@ class TelegramUploader:
         ]
         for i in range(0, len(inputs), 10):
             batch = inputs[i : i + 10]
-            if Config.BOT_PM and not Config.CHAT_PM:
+            if self._listener.bot_pm and (Config.BOT_PM or Config.CHAT_PM):
                 await TgClient.bot.send_media_group(
-                    chat_id=self._listener.user_id,
+                    chat_id=self._listener.pm_chat_id,
                     media=batch,
                     disable_notification=True,
                 )
@@ -325,7 +325,7 @@ class TelegramUploader:
         try:
             if self._bot_pm:
                 await TgClient.bot.copy_message(
-                    chat_id=self._listener.user_id,
+                    chat_id=self._listener.pm_chat_id,
                     from_chat_id=self._sent_msg.chat.id,
                     message_id=self._sent_msg.id,
                     reply_to_message_id=(
