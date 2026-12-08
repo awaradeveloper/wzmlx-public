@@ -76,6 +76,21 @@ async def check_botpm(message, button=None):
         return _msg, button
 
 
+async def check_chatpm(message, button=None):
+    user_id = message.from_user.id
+    if user_data.get(user_id, {}).get("CHAT_PM_ID"):
+        return None, button
+    if button is None:
+        button = ButtonMaker()
+    _msg = "┠ <i>Add the bot to your Group/Channel and press Verify there</i>"
+    button.url_button(
+        "Join",
+        f"https://t.me/{TgClient.BNAME}?startgroup&admin=post_messages+delete_messages",
+        "header",
+    )
+    return _msg, button
+
+
 async def verify_token(user_id, button=None):
     if not Config.VERIFY_TIMEOUT or bool(
         user_id == Config.OWNER_ID
