@@ -91,6 +91,13 @@ async def start(_, message):
             cmd=BotCommands.HelpCommand[0],
         )
         await send_message(message, start_string, reply_markup, photo="IMAGES")
+    elif Config.CHAT_PM:
+        await send_message(
+            message,
+            "<i>Add the bot to your Group/Channel and press Verify there. Bot will send your files and links to that chat.</i>",
+            reply_markup,
+            photo="IMAGES",
+        )
     elif Config.BOT_PM:
         await send_message(
             message,
