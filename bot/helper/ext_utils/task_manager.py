@@ -15,6 +15,7 @@ from ...core.config_manager import Config
 from ..mirror_leech_utils.gdrive_utils.search import GoogleDriveSearch
 from ..telegram_helper.filters import CustomFilters
 from ..telegram_helper.tg_utils import (
+    CHATPM_FSUB_MSG,
     check_botpm,
     check_chatpm,
     forcesub,
@@ -259,18 +260,17 @@ async def pre_task_check(message):
         return msg, button
     user_dict = user_data.get(user_id, {})
     if message.chat.type != message.chat.type.BOT:
+        fsub_msg = pm_check_msg = None
         if ids := Config.FORCE_SUB_IDS:
-            _msg, button = await forcesub(message, ids, button)
-            if _msg:
-                msg.append(_msg)
+            fsub_msg, button = await forcesub(message, ids, button)
         if Config.CHAT_PM:
-            _msg, button = await check_chatpm(message, button)
-            if _msg:
-                msg.append(_msg)
+            pm_check_msg, button = await check_chatpm(message, button)
         elif Config.BOT_PM or user_dict.get("BOT_PM"):  # or config_dict['SAFE_MODE']:
-            _msg, button = await check_botpm(message, button)
-            if _msg:
-                msg.append(_msg)
+            pm_check_msg, button = await check_botpm(message, button)
+        if fsub_msg and pm_check_msg and Config.CHAT_PM:
+            msg.append(CHATPM_FSUB_MSG)
+        else:
+            msg.extend(m for m in (fsub_msg, pm_check_msg) if m)
     if (uti := Config.USER_TIME_INTERVAL) and (
         ut := await user_interval_check(user_id)
     ):
