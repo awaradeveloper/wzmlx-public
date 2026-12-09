@@ -65,6 +65,25 @@ from ..telegram_helper.message_utils import (
 )
 
 
+def task_by_name(user, fallback=""):
+    # Full name; the username (if any) stays hidden inside the name as a link.
+    if not user:
+        return fallback
+    first = getattr(user, "first_name", None)
+    if first is not None:
+        name = " ".join(p for p in (first, getattr(user, "last_name", None)) if p)
+    else:
+        name = getattr(user, "title", "") or ""
+    if not name:
+        return fallback
+    name = escape(name)
+    if username := getattr(user, "username", None):
+        return f"<a href='https://t.me/{username}'>{name}</a>"
+    if first is not None and getattr(user, "id", None):
+        return f"<a href='tg://user?id={user.id}'>{name}</a>"
+    return name
+
+
 class TaskListener(TaskConfig):
     def __init__(self):
         super().__init__()
@@ -441,8 +460,12 @@ class TaskListener(TaskConfig):
             await send_message(self.message, user_message, button)
 
         elif self.is_leech:
+            name_html = f"<b><i>{escape(self.name)}</i></b>"
+            single_link = next(iter(files)) if files and len(files) == 1 else None
+            if single_link:
+                name_html = f"<a href='{single_link}'>{name_html}</a>"
             msg = (
-                f"<b><i>{escape(self.name)}</i></b>\n"
+                f"{name_html}\n"
                 f"<blockquote>Task Size: {get_readable_file_size(self.size)}\n"
                 f"Time Taken: {get_readable_time(time() - self.message.date.timestamp())}\n"
                 f"In Mode: {self.mode[0]}\n"
@@ -451,13 +474,15 @@ class TaskListener(TaskConfig):
             )
             if mime_type != 0:
                 msg += f"\nCorrupted Files: {mime_type}"
-            msg += f"\nTask By: {self.tag}</blockquote>\n"
+            msg += f"\nTask By: {task_by_name(self.user, self.tag)}</blockquote>\n"
 
             if self.bot_pm and self.is_super_chat:
                 await send_message(self.message, msg)
 
             if not files and not self.is_super_chat:
                 await send_message(self.message, msg)
+            elif single_link:
+                await send_message(self.pm_chat_id if self.bot_pm else self.message, msg)
             else:
                 log_chat = self.pm_chat_id if self.bot_pm else self.message
                 msg += "〶 <b><u>Files List :</u></b>\n"
