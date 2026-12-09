@@ -29,6 +29,26 @@ async def chat_info(channel_id):
         return None
 
 
+CHATPM_MSG = (
+    "┠ Add this bot as admin with Post Messages permission in your own channel, "
+    "so your files and links can be delivered there.\n"
+    "<blockquote>After adding the bot, press Verify in your channel, "
+    "then send your command again.</blockquote>"
+)
+CHATPM_FSUB_MSG = (
+    "┠ Join the required force-sub channel(s), then add this bot as admin with "
+    "Post Messages in your own channel to receive files.\n"
+    "<blockquote>After joining and adding the bot, press Verify in your channel, "
+    "then send your command again.</blockquote>"
+)
+BOTPM_MSG = (
+    "┠ Tap Start Bot Now and press Start in DM, so your files and links "
+    "can be delivered to you there.\n"
+    "<blockquote>After starting the bot in DM, come back to this group "
+    "and send your command again.</blockquote>"
+)
+
+
 def parse_force_sub(ids):
     # "-100123 | UPDATE , -100456 | DISCUSS"  ->  [("-100123", "UPDATE"), ("-100456", "DISCUSS")]
     # "-100123 -100456" (old space-separated style) still works, with no custom text.
@@ -85,12 +105,7 @@ async def check_botpm(message, button=None):
     except Exception:
         if button is None:
             button = ButtonMaker()
-        _msg = (
-            "┠ <b>Start the bot in DM</b> to receive your files and links.\n"
-            "<blockquote>1. Tap Start Bot Now, it opens the bot in DM\n"
-            "2. Press Start there\n"
-            "3. Come back and send your command again</blockquote>"
-        )
+        _msg = BOTPM_MSG
         button.url_button(
             "Start Bot Now", f"https://t.me/{TgClient.BNAME}?start=start", "header"
         )
@@ -112,13 +127,7 @@ async def check_chatpm(message, button=None):
             LOGGER.error(f"CHAT_PM: saved chat {chat_id} not usable: {e}")
     if button is None:
         button = ButtonMaker()
-    _msg = (
-        "┠ <b>Link your channel</b> to receive your files and links there.\n"
-        "<blockquote>1. Tap Join and add the bot to your channel as admin "
-        "(Post Messages permission)\n"
-        "2. Press Verify on the bot's message in your channel\n"
-        "3. Come back and send your command again</blockquote>"
-    )
+    _msg = CHATPM_MSG
     button.url_button(
         "Join",
         f"https://t.me/{TgClient.BNAME}?startchannel&admin=post_messages",
