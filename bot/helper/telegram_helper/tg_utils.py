@@ -29,6 +29,9 @@ async def chat_info(channel_id):
         return None
 
 
+CHATPM_PENDING = {}
+CHATPM_JOIN_TTL = 900
+
 CHATPM_MSG = (
     "┠ Add this bot as admin with Post Messages permission in your own channel, "
     "so your files and links can be delivered there.\n"
@@ -125,6 +128,7 @@ async def check_chatpm(message, button=None):
                 return None, button
         except Exception as e:
             LOGGER.error(f"CHAT_PM: saved chat {chat_id} not usable: {e}")
+    CHATPM_PENDING[user_id] = time() + CHATPM_JOIN_TTL
     if button is None:
         button = ButtonMaker()
     _msg = CHATPM_MSG
