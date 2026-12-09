@@ -19,6 +19,7 @@ from ..helper.ext_utils.bot_utils import new_task
 from ..helper.ext_utils.status_utils import (
     EngineStatus,
     MirrorStatus,
+    get_bot_stats_quote,
     get_readable_file_size,
     get_readable_time,
     speed_string_to_bytes,
@@ -40,16 +41,12 @@ async def task_status(_, message):
     async with task_dict_lock:
         count = len(task_dict)
     if count == 0:
-        currentTime = get_readable_time(time() - bot_start_time)
-        free = get_readable_file_size(disk_usage(DOWNLOAD_DIR).free)
         msg = f"""〶 <b><i>No Active Bot Tasks!</i></b>
 │
 ┖ <b>NOTE</b> → <i>Each user can get status for his tasks by adding "me" or user_id like "1234xxx" after cmd: /{BotCommands.StatusCommand[0]} me or /{BotCommands.StatusCommand[1]} me</i>
 
-⌬ <b><u>Bot Stats</u></b>
-┟ <b>CPU</b> → {cpu_percent()}% | <b>F</b> → {free} [{round(100 - disk_usage(DOWNLOAD_DIR).percent, 1)}%]
-┖ <b>RAM</b> → {virtual_memory().percent}% | <b>UP</b> → {currentTime}
 """
+        msg += await get_bot_stats_quote()
         reply_message = await send_message(message, msg)
         await auto_delete_message(message, reply_message)
     else:
