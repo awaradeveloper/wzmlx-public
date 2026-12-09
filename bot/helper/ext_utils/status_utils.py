@@ -8,6 +8,7 @@ from psutil import cpu_percent, disk_usage, virtual_memory
 
 from ... import (
     DOWNLOAD_DIR,
+    LOGGER,
     bot_cache,
     bot_start_time,
     status_dict,
@@ -205,6 +206,71 @@ def get_progress_bar_string(pct):
     return f"[{p_str}]"
 
 
+_speed_cache = {"time": 0, "dl": 0, "ul": 0}
+
+
+async def get_overall_speeds():
+    if time() - _speed_cache["time"] < 3:
+        return _speed_cache["dl"], _speed_cache["ul"]
+    from ... import sabnzbd_client
+    from ...core.jdownloader_booter import jdownloader
+    from ...core.torrent_manager import TorrentManager
+
+    dl_speed = up_speed = 0
+    try:
+        # no task_dict_lock here: callers (send_status_message) already hold it
+        downloads = list(task_dict.values())
+        results = []
+        for download in downloads:
+            eng = download.engine
+            speed = (
+                download.speed()
+                if eng.startswith(("Pyro", "yt-dlp", "RClone", "Google-API"))
+                else 0
+            )
+            status = (
+                await download.status()
+                if iscoroutinefunction(download.status)
+                else download.status()
+            )
+            results.append((status, speed, eng))
+        eng_status = EngineStatus()
+        if any(
+            eng in (eng_status.STATUS_ARIA2, eng_status.STATUS_QBIT)
+            for _, __, eng in results
+        ):
+            dl_speed, _ = await TorrentManager.overall_speed()
+        if any(eng == eng_status.STATUS_SABNZBD for _, __, eng in results):
+            if sabnzbd_client.LOGGED_IN:
+                dl_speed += (
+                    int(
+                        float(
+                            (await sabnzbd_client.get_downloads())["queue"].get(
+                                "kbpersec", "0"
+                            )
+                        )
+                    )
+                    * 1024
+                )
+        if any(eng == eng_status.STATUS_JD for _, __, eng in results):
+            if jdownloader.is_connected:
+                dl_speed += (
+                    await jdownloader.device.downloadcontroller.get_speed_in_bytes()
+                )
+        for status, speed, _ in results:
+            if not speed:
+                continue
+            if status == MirrorStatus.STATUS_DOWNLOAD:
+                dl_speed += speed_string_to_bytes(speed)
+            elif status == MirrorStatus.STATUS_UPLOAD:
+                up_speed += speed_string_to_bytes(speed)
+    except Exception as e:
+        LOGGER.error(f"Overall speed check failed: {e}")
+        dl_speed, up_speed = _speed_cache["dl"], _speed_cache["ul"]
+    _speed_cache.update(time=time(), dl=dl_speed, ul=up_speed)
+    return dl_speed, up_speed
+
+
 async def get_readable_message(sid, is_user, page_no=1, status="All", page_step=1):
     msg = ""
     button = None
@@ -290,7 +356,6 @@ async def get_readable_message(sid, is_user, page_no=1, status="All", page_step=
         else:
             msg = f"No Active {status} Tasks!\n\n"
 
-    msg += "⌬ <b><u>Bot Stats</u></b>"
     buttons = ButtonMaker()
     if not is_user:
         buttons.data_button(
@@ -314,6 +379,11 @@ async def get_readable_message(sid, is_user, page_no=1, status="All", page_step=
         "♻️ Refresh", f"status {sid} ref", position="header", style=ButtonStyle.PRIMARY
     )
     button = buttons.build_menu(8)
-    msg += f"\n┟ <b>CPU</b> → {cpu_percent()}% | <b>F</b> → {get_readable_file_size(disk_usage(DOWNLOAD_DIR).free)} [{round(100 - disk_usage(DOWNLOAD_DIR).percent, 1)}%]"
-    msg += f"\n┖ <b>RAM</b> → {virtual_memory().percent}% | <b>UP</b> → {get_readable_time(time() - bot_start_time)}"
+    dl_speed, up_speed = await get_overall_speeds()
+    msg += (
+        f"<blockquote>Tasks: {len(task_dict)}\n"
+        f"Cpu: {cpu_percent()}% | Free: {get_readable_file_size(disk_usage(DOWNLOAD_DIR).free)}\n"
+        f"Ram: {virtual_memory().percent}% | Uptime: {get_readable_time(time() - bot_start_time)}\n"
+        f"DL: {get_readable_file_size(dl_speed)}/s | UL: {get_readable_file_size(up_speed)}/s</blockquote>"
+    )
     return msg, button
