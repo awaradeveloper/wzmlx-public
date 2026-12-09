@@ -441,17 +441,20 @@ class TaskListener(TaskConfig):
             await send_message(self.message, user_message, button)
 
         elif self.is_leech:
-            msg += f"\n┠ <b>Total Files: </b>{folders}"
+            msg = (
+                f"<b><i>{escape(self.name)}</i></b>\n"
+                f"<blockquote>Task Size: {get_readable_file_size(self.size)}\n"
+                f"Time Taken: {get_readable_time(time() - self.message.date.timestamp())}\n"
+                f"In Mode: {self.mode[0]}\n"
+                f"Out Mode: {self.mode[1]}\n"
+                f"Total Files: {folders}"
+            )
             if mime_type != 0:
-                msg += f"\n┠ <b>Corrupted Files</b> → {mime_type}"
-            msg += f"\n┖ <b>Task By</b> → {self.tag}\n\n"
+                msg += f"\nCorrupted Files: {mime_type}"
+            msg += f"\nTask By: {self.tag}</blockquote>\n"
 
-            if self.bot_pm:
-                pmsg = msg
-                pmsg += "〶 <b><u>Action Performed :</u></b>\n"
-                pmsg += f"⋗ <i>File(s) have been sent to {'Your Channel' if Config.CHAT_PM else 'User PM'}</i>\n\n"
-                if self.is_super_chat:
-                    await send_message(self.message, pmsg)
+            if self.bot_pm and self.is_super_chat:
+                await send_message(self.message, msg)
 
             if not files and not self.is_super_chat:
                 await send_message(self.message, msg)
