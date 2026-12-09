@@ -1,3 +1,4 @@
+from asyncio import create_task, sleep
 from time import time
 
 from pyrogram.enums import ChatMemberStatus, ChatType
@@ -6,9 +7,30 @@ from .. import LOGGER, user_data
 from ..core.config_manager import Config
 from ..helper.ext_utils.db_handler import database
 from ..helper.telegram_helper.button_build import ButtonMaker
+from ..helper.telegram_helper.tg_utils import CHATPM_PENDING
 
+DELETE_AFTER = 30
 _ADMINS = {ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR}
 _recent = {}
+_state = {}
+_tasks = set()
+
+
+def _schedule_delete(client, chat_id, msg_id, expect):
+    task = create_task(_delete_later(client, chat_id, msg_id, expect))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
+
+async def _delete_later(client, chat_id, msg_id, expect):
+    await sleep(DELETE_AFTER)
+    if _state.get((chat_id, msg_id)) != expect:
+        return
+    _state.pop((chat_id, msg_id), None)
+    try:
+        await client.delete_messages(chat_id, msg_id)
+    except Exception as e:
+        LOGGER.error(f"CHAT_PM: Failed to delete message {msg_id} in {chat_id}: {e}")
 
 
 async def chat_pm_joined(client, update):
@@ -23,10 +45,15 @@ async def chat_pm_joined(client, update):
     old = update.old_chat_member
     if old and old.status == ChatMemberStatus.ADMINISTRATOR:
         return
+    actor = update.from_user
+    if not actor or CHATPM_PENDING.get(actor.id, 0) < time():
+        LOGGER.info(f"CHAT_PM: bot added to channel {chat.id} outside Join flow, ignored")
+        return
     now = time()
     if now - _recent.get(chat.id, 0) < 15:
         return
     _recent[chat.id] = now
+    CHATPM_PENDING.pop(actor.id, None)
     LOGGER.info(f"CHAT_PM: bot added to channel {chat.id}, sending Verify button")
     buttons = ButtonMaker()
     buttons.data_button("Verify", "chatpm verify")
@@ -36,9 +63,14 @@ async def chat_pm_joined(client, update):
         "┖ <i>After that, send your command and link in the bot group.</i>"
     )
     try:
-        await client.send_message(chat.id, msg, reply_markup=buttons.build_menu(1))
+        sent = await client.send_message(
+            chat.id, msg, reply_markup=buttons.build_menu(1)
+        )
     except Exception as e:
         LOGGER.error(f"CHAT_PM: Failed to send Verify button in {chat.id}: {e}")
+        return
+    _state[(chat.id, sent.id)] = "verify"
+    _schedule_delete(client, chat.id, sent.id, "verify")
 
 
 async def chat_pm_verify(client, query):
@@ -70,13 +102,9 @@ async def chat_pm_verify(client, query):
         )
     user_data.setdefault(user.id, {})["CHAT_PM_ID"] = chat.id
     await database.update_user_data(user.id)
-    await query.answer("Verified ✅", show_alert=True)
+    await query.answer("Verified ✅")
+    _state.pop((chat.id, query.message.id), None)
     try:
-        await query.message.edit_text(
-            "⌬ <b>Channel Verified ✅</b>\n│\n"
-            f"┠ <b>User</b> → {user.first_name} ( #ID{user.id} )\n"
-            "┖ <i>Now send your command and link in the bot group. "
-            "Files and links will come to this channel.</i>"
-        )
+        await query.message.delete()
     except Exception as e:
-        LOGGER.error(f"CHAT_PM: Failed to edit Verify message: {e}")
+        LOGGER.error(f"CHAT_PM: Failed to delete Verify message: {e}")
