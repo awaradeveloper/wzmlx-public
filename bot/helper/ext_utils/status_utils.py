@@ -271,6 +271,16 @@ async def get_overall_speeds():
     return dl_speed, up_speed
 
 
+async def get_bot_stats_quote():
+    dl_speed, up_speed = await get_overall_speeds()
+    return (
+        f"<blockquote>Tasks: {len(task_dict)}\n"
+        f"Cpu: {cpu_percent()}% | Free: {get_readable_file_size(disk_usage(DOWNLOAD_DIR).free)}\n"
+        f"Ram: {virtual_memory().percent}% | Uptime: {get_readable_time(time() - bot_start_time)}\n"
+        f"DL: {get_readable_file_size(dl_speed)}/s | UL: {get_readable_file_size(up_speed)}/s</blockquote>"
+    )
+
+
 async def get_readable_message(sid, is_user, page_no=1, status="All", page_step=1):
     msg = ""
     button = None
@@ -379,11 +389,5 @@ async def get_readable_message(sid, is_user, page_no=1, status="All", page_step=
         "♻️ Refresh", f"status {sid} ref", position="header", style=ButtonStyle.PRIMARY
     )
     button = buttons.build_menu(8)
-    dl_speed, up_speed = await get_overall_speeds()
-    msg += (
-        f"<blockquote>Tasks: {len(task_dict)}\n"
-        f"Cpu: {cpu_percent()}% | Free: {get_readable_file_size(disk_usage(DOWNLOAD_DIR).free)}\n"
-        f"Ram: {virtual_memory().percent}% | Uptime: {get_readable_time(time() - bot_start_time)}\n"
-        f"DL: {get_readable_file_size(dl_speed)}/s | UL: {get_readable_file_size(up_speed)}/s</blockquote>"
-    )
+    msg += await get_bot_stats_quote()
     return msg, button
