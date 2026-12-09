@@ -59,8 +59,10 @@ async def chat_pm_joined(client, update):
     buttons.data_button("Verify", "chatpm verify")
     msg = (
         "⌬ <b>Verify Channel :</b>\n│\n"
-        "┠ <i>Channel admin, press Verify to link this channel with your account.</i>\n"
-        "┖ <i>After that, send your command and link in the bot group.</i>"
+        "┠ Your channel is linked successfully. Files and links from your "
+        "tasks will now be delivered to this channel.\n"
+        "<blockquote>Now return to the bot group and retry your command "
+        "to start the task.</blockquote>"
     )
     try:
         sent = await client.send_message(
