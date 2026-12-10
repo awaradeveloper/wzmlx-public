@@ -345,30 +345,6 @@ async def get_user_settings(from_user, stype="main"):
         buttons.data_button("Universal Settings", f"userset {user_id} universal")
         buttons.data_button("Mirror Settings", f"userset {user_id} mirror")
         buttons.data_button("Leech Settings", f"userset {user_id} leech")
-        # extra menus kept so no existing feature becomes unreachable
-        buttons.data_button("General Settings", f"userset {user_id} general")
-        buttons.data_button("Uphoster Settings", f"userset {user_id} uphoster")
-        buttons.data_button("FF Media Settings", f"userset {user_id} ffset")
-        buttons.data_button("Mics Settings", f"userset {user_id} advanced")
-
-        if user_dict and any(
-            key in user_dict
-            for key in list(user_settings_text.keys())
-            + [
-                "USER_TOKENS",
-                "AS_DOCUMENT",
-                "EQUAL_SPLITS",
-                "MEDIA_GROUP",
-                "USER_TRANSMISSION",
-                "HYBRID_LEECH",
-                "STOP_DUPLICATE",
-                "DEFAULT_UPLOAD",
-                "BOT_PM",
-            ]
-        ):
-            buttons.data_button(
-                "Reset All", f"userset {user_id} confirm_reset_all", position="footer"
-            )
         buttons.data_button(
             "Close",
             f"userset {user_id} close",
@@ -403,6 +379,24 @@ async def get_user_settings(from_user, stype="main"):
             bot_pm = "Disabled"
             buttons.data_button("Enable Bot PM", f"userset {user_id} tog BOT_PM t")
 
+        buttons.data_button("General Settings", f"userset {user_id} general")
+        buttons.data_button("Mics Settings", f"userset {user_id} advanced")
+        if user_dict and any(
+            key in user_dict
+            for key in list(user_settings_text.keys())
+            + [
+                "USER_TOKENS",
+                "AS_DOCUMENT",
+                "EQUAL_SPLITS",
+                "MEDIA_GROUP",
+                "USER_TRANSMISSION",
+                "HYBRID_LEECH",
+                "STOP_DUPLICATE",
+                "DEFAULT_UPLOAD",
+                "BOT_PM",
+            ]
+        ):
+            buttons.data_button("Reset All", f"userset {user_id} confirm_reset_all")
         buttons.data_button("Back", f"userset {user_id} back", "footer")
         buttons.data_button(
             "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
@@ -433,7 +427,7 @@ async def get_user_settings(from_user, stype="main"):
             f"userset {user_id} tog USER_TOKENS {'f' if user_tokens else 't'}",
         )
 
-        buttons.data_button("Back", f"userset {user_id} back", "footer")
+        buttons.data_button("Back", f"userset {user_id} back universal", "footer")
         buttons.data_button(
             "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
         )
@@ -583,6 +577,7 @@ async def get_user_settings(from_user, stype="main"):
         else:
             thumb_layout = "None"
 
+        buttons.data_button("FF Media Settings", f"userset {user_id} ffset")
         buttons.data_button("Back", f"userset {user_id} back", "footer")
         buttons.data_button(
             "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
@@ -616,7 +611,7 @@ async def get_user_settings(from_user, stype="main"):
         buttons.data_button("PixelDrain Tools", f"userset {user_id} pixeldrain")
         buttons.data_button("DevUploads Tools", f"userset {user_id} devuploads")
         buttons.data_button("VikingFile Tools", f"userset {user_id} vikingfile")
-        buttons.data_button("Back", f"userset {user_id} back", "footer")
+        buttons.data_button("Back", f"userset {user_id} back mirror", "footer")
         buttons.data_button(
             "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
         )
@@ -895,6 +890,7 @@ async def get_user_settings(from_user, stype="main"):
                 f"Drive Cat: {'ON' if dc_enabled else 'OFF'}",
                 f"userset {user_id} tog drive_cat_mode {'f' if dc_enabled else 't'}",
             )
+        buttons.data_button("Uphoster Settings", f"userset {user_id} uphoster")
         buttons.data_button("Back", f"userset {user_id} back", "footer")
         buttons.data_button(
             "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
@@ -1007,7 +1003,7 @@ async def get_user_settings(from_user, stype="main"):
             )
             display_subtitle_meta = f"<code>{display_subtitle_meta}</code>"
 
-        buttons.data_button("Back", f"userset {user_id} back", "footer")
+        buttons.data_button("Back", f"userset {user_id} back leech", "footer")
         buttons.data_button(
             "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
         )
@@ -1059,7 +1055,7 @@ async def get_user_settings(from_user, stype="main"):
             "YT Cookie File", f"userset {user_id} menu USER_COOKIE_FILE"
         )
 
-        buttons.data_button("Back", f"userset {user_id} back", "footer")
+        buttons.data_button("Back", f"userset {user_id} back universal", "footer")
         buttons.data_button(
             "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
         )
