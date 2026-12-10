@@ -396,6 +396,13 @@ def add_handlers():
         )
     )
     TgClient.bot.add_handler(
+        MessageHandler(
+            set_leech_dest,
+            filters=command(BotCommands.LeechDestCommand, case_sensitive=True)
+            & CustomFilters.authorized_uset,
+        )
+    )
+    TgClient.bot.add_handler(
         CallbackQueryHandler(edit_user_settings, filters=regex("^userset"))
     )
     TgClient.bot.add_handler(
