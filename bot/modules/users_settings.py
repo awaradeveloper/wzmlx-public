@@ -1,4 +1,4 @@
-from asyncio import sleep
+from asyncio import create_task, sleep
 from ast import literal_eval
 from pyrogram.enums import ButtonStyle
 from functools import partial
@@ -28,7 +28,13 @@ from ..helper.ext_utils.mega_utils import get_mega_account_info
 from ..helper.ext_utils.media_utils import create_thumb
 from ..helper.ext_utils.status_utils import get_readable_file_size
 from ..helper.telegram_helper.button_build import ButtonMaker
+from ..helper.telegram_helper.tg_utils import (
+    CHATPM_JOIN_TTL,
+    CHATPM_PENDING,
+    check_user_dump,
+)
 from ..helper.telegram_helper.message_utils import (
+    auto_delete_message,
     delete_message,
     edit_message,
     send_file,
@@ -98,13 +104,13 @@ user_settings_text = {
         f"Send Leech split size in bytes or use gb or mb. Example: 40000000 or 2.5gb or 1000mb. PREMIUM_USER: {TgClient.IS_PREMIUM_USER}.</i> \n┖ <b>Time Left :</b> <code>60 sec</code>",
     ),
     "LEECH_DUMP_CHAT": (
-        "",
-        "",
-        """Send leech destination ID/USERNAME/PM. 
-* b:id/@username/pm (b: means leech by bot) (id or username of the chat or write pm means private message so bot will send the files in private to you) when you should use b:(leech by bot)? When your default settings is leech by user and you want to leech by bot for specific task.
-* u:id/@username(u: means leech by user) This incase OWNER added USER_STRING_SESSION.
-* h:id/@username(hybrid leech) h: to upload files by bot and user based on file size.
-* id/@username|topic_id(leech in specific chat and topic) add | without space and write topic id after chat id or username.
+        "Chat ID or @username",
+        "Your own channel or group. Files and links of your tasks are delivered here in addition to the normal leech. You must be admin there and the bot must be added (channel: admin with Post Messages). If the bot is not admin there, your verified channel is used instead.",
+        """Send your channel/group ID or @username.
+* Channel: add the bot as admin with Post Messages permission.
+* Group: add the bot to the group.
+* You must be owner/admin of that chat.
+Example: <code>-1001234567890</code> or <code>@mychannel</code>
 ┖ <b>Time Left :</b> <code>60 sec</code>""",
     ),
     "LEECH_PREFIX": (
@@ -462,12 +468,8 @@ async def get_user_settings(from_user, stype="main"):
         buttons.data_button(
             "Leech Dump", f"userset {user_id} menu LEECH_DUMP_CHAT"
         )
-        if user_dict.get("LEECH_DUMP_CHAT", False):
-            leech_dest = user_dict["LEECH_DUMP_CHAT"]
-        elif "LEECH_DUMP_CHAT" not in user_dict and Config.LEECH_DUMP_CHAT:
-            leech_dest = Config.LEECH_DUMP_CHAT
-        else:
-            leech_dest = "None"
+        # only the user's OWN dump is shown; the owner/sudo global dump stays hidden
+        leech_dest = escape(str(user_dict.get("LEECH_DUMP_CHAT") or "Not Exists"))
         buttons.data_button("Leech Prefix", f"userset {user_id} menu LEECH_PREFIX")
         if user_dict.get("LEECH_PREFIX", False):
             lprefix = user_dict["LEECH_PREFIX"]
@@ -1222,7 +1224,20 @@ async def set_option(_, message, option, rfunc):
         if not value.isdigit():
             value = get_size_bytes(value)
         value = min(int(value), TgClient.MAX_SPLIT_SIZE)
-    # elif option == "LEECH_DUMP_CHAT": # TODO: Add
+    elif option == "LEECH_DUMP_CHAT":
+        value = value.strip()
+        chat_id, why = await check_user_dump(user_id, value)
+        if why in ("invalid", "user_not_admin"):
+            err = (
+                "Send a valid channel/group ID (like -100xxxxxxxxxx) or @username."
+                if why == "invalid"
+                else "You must be owner/admin of that chat to use it as your Leech Dump."
+            )
+            sent = await send_message(message, err)
+            create_task(auto_delete_message(sent, stime=15))
+            return
+        if chat_id:
+            value = chat_id
     elif option == "EXCLUDED_EXTENSIONS":
         fx = value.split()
         value = ["aria2", "!qB"]
@@ -1340,6 +1355,13 @@ async def get_menu(option, message, user_id):
         "Change" if user_dict.get(option, False) else "Set",
         f"userset {user_id} {key} {option}",
     )
+    if option == "LEECH_DUMP_CHAT" and Config.CHAT_PM:
+        CHATPM_PENDING[user_id] = time() + CHATPM_JOIN_TTL
+        buttons.url_button(
+            "Join (Add Bot To Channel)",
+            f"https://t.me/{TgClient.BNAME}?startchannel&admin=post_messages",
+            "header",
+        )
     if user_dict.get(option, False):
         if option == "THUMBNAIL":
             buttons.data_button(
@@ -1415,6 +1437,20 @@ async def get_menu(option, message, user_id):
                 lines.append(f"  <b>{escape(k)}</b>: <code>{escape(did)}</code>{ilink_part}")
             val = "<br>".join(lines)
         elif not val:
+            val = "<b>Not Exists</b>"
+
+    elif option == "LEECH_DUMP_CHAT":
+        if val:
+            _, why = await check_user_dump(user_id, val)
+            status = {
+                "ok": "✅ Active",
+                "bot_missing": "⚠️ Bot is not in this chat yet",
+                "bot_no_rights": "⚠️ Bot needs admin (Post Messages)",
+                "user_not_admin": "⚠️ You are not admin there",
+                "invalid": "⚠️ Invalid chat",
+            }[why]
+            val = f"<code>{escape(str(val))}</code> ( {status} )"
+        else:
             val = "<b>Not Exists</b>"
 
     if option == "METADATA":
