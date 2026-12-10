@@ -393,6 +393,7 @@ def get_bot_commands():
         "YtdlLeech": "[link] Leech YouTube, m3u8, Social Media and yt-dlp supported urls",
         "Clone": "[link] Clone files/folders to GDrive",
         "UserSet": "User personal settings",
+        "LeechDest": "[chat id/@username] Set your Leech Destination",
         "ForceStart": "[gid/reply] Force start from queued task",
         "Count": "[link] Count no. of files/folders in GDrive",
         "List": "[query] Search any Text which is available in GDrive",
@@ -484,6 +485,10 @@ def get_help_string():
             )
         elif key == "UserSet":
             help_lines.append(f"{cmd_str} [query]: Users settings.")
+        elif key == "LeechDest":
+            help_lines.append(
+                f"{cmd_str} [chat id/@username]: Set your Leech Destination (reset to remove)."
+            )
         elif key == "BotSet":
             help_lines.append(f"{cmd_str} [query]: Bot settings.")
         elif key == "Select":
