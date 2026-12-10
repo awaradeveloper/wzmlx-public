@@ -161,6 +161,7 @@ class TaskConfig:
         ]
         self.source_url = None
         self.pm_chat_id = self.user_id
+        self.pm_links = []
         self.bot_pm = Config.BOT_PM or self.user_dict.get("BOT_PM")
         if Config.CHAT_PM:
             self.pm_chat_id = self.user_dict.get("CHAT_PM_ID")
