@@ -28,11 +28,7 @@ from ..helper.ext_utils.mega_utils import get_mega_account_info
 from ..helper.ext_utils.media_utils import create_thumb
 from ..helper.ext_utils.status_utils import get_readable_file_size
 from ..helper.telegram_helper.button_build import ButtonMaker
-from ..helper.telegram_helper.tg_utils import (
-    CHATPM_JOIN_TTL,
-    CHATPM_PENDING,
-    check_user_dump,
-)
+from ..helper.telegram_helper.tg_utils import check_user_dump
 from ..helper.telegram_helper.message_utils import (
     auto_delete_message,
     delete_message,
@@ -105,7 +101,31 @@ user_settings_text = {
     ),
     "LEECH_DUMP_CHAT": (
         "Chat ID or @username",
-        "Your own channel or group. Files and links of your tasks are delivered here in addition to the normal leech. You must be admin there and the bot must be added (channel: admin with Post Messages). If the bot is not admin there, your verified channel is used instead.",
+        """Your own channel or group where the bot delivers your task files and links, in addition to the normal leech in the chat where you sent the command.
+
+<b>How to set it</b>
+• Press Set / Change and send the chat ID (<code>-1001234567890</code>) or <code>@username</code>.
+• Or verify a channel with the Join button of Task Checks. A verified channel shows up here automatically.
+
+<b>Requirements</b>
+• Channel: add the bot as admin with Post Messages permission.
+• Group: add the bot to the group.
+• You must be owner/admin of that chat, otherwise it is rejected.
+
+<b>Which chat gets your files</b>
+1. This Leech Dump, when the status shows ✅ Active.
+2. Otherwise your verified channel.
+If neither is usable, the bot asks you to verify a channel or set a dump first.
+
+<b>Status</b>
+✅ Active: bot and you are admin there.
+⚠️ Bot not in chat / needs admin: files go to your verified channel until you fix it.
+⚠️ You are not admin there: this dump is not used.
+
+<b>Good to know</b>
+• Only you can see and change your own dump. The owner's global dump is never shown.
+• Reset removes your dump and your verified channel is used again.
+• Changing it does not affect the owner's dump, the same content still reaches both.""",
         """Send your channel/group ID or @username.
 * Channel: add the bot as admin with Post Messages permission.
 * Group: add the bot to the group.
@@ -1355,13 +1375,6 @@ async def get_menu(option, message, user_id):
         "Change" if user_dict.get(option, False) else "Set",
         f"userset {user_id} {key} {option}",
     )
-    if option == "LEECH_DUMP_CHAT" and Config.CHAT_PM:
-        CHATPM_PENDING[user_id] = time() + CHATPM_JOIN_TTL
-        buttons.url_button(
-            "Join (Add Bot To Channel)",
-            f"https://t.me/{TgClient.BNAME}?startchannel&admin=post_messages",
-            "header",
-        )
     if user_dict.get(option, False):
         if option == "THUMBNAIL":
             buttons.data_button(
@@ -1453,6 +1466,12 @@ async def get_menu(option, message, user_id):
         else:
             val = "<b>Not Exists</b>"
 
+    desc = user_settings_text[option][1]
+    if option == "LEECH_DUMP_CHAT":
+        desc_line = f"┖ <b>Description</b> →\n<blockquote expandable>{desc}</blockquote>"
+    else:
+        desc_line = f"┖ <b>Description</b> → {desc}"
+
     if option == "METADATA":
         text = f"""⌬ <b><u>Menu Settings :</u></b>
 │
@@ -1479,7 +1498,7 @@ async def get_menu(option, message, user_id):
 ┠ <b>Option's Value</b> → {val if val else "<b>Not Exists</b>"}
 ┃
 ┠ <b>Default Input Type</b> → {user_settings_text[option][0]}
-┖ <b>Description</b> → {user_settings_text[option][1]}
+{desc_line}
 """
     await edit_message(message, text, buttons.build_menu(2))
 
