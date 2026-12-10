@@ -36,7 +36,9 @@ CHATPM_MSG = (
     "┠ Add this bot as admin with Post Messages permission in your own channel, "
     "so your files and links can be delivered there.\n"
     "<blockquote>After adding the bot, press Verify in your channel, "
-    "then send your command again.</blockquote>"
+    "then send your command again.\n"
+    "Or set your own channel/group in User Settings → Leech Settings → Leech Dump "
+    "(you must be admin there).</blockquote>"
 )
 CHATPM_FSUB_MSG = (
     "┠ Join the required force-sub channel(s), then add this bot as admin with "
@@ -115,8 +117,77 @@ async def check_botpm(message, button=None):
         return _msg, button
 
 
+_DUMP_ADMINS = (ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR)
+
+
+def parse_dump_chat(value):
+    """'-100123' / '-100123|topic' / '@name' -> int or '@name'; None if invalid."""
+    if value is None:
+        return None
+    v = str(value).strip().split("|", 1)[0].strip()
+    if not v:
+        return None
+    if v.lstrip("-").isdigit():
+        return int(v)
+    if v.startswith("@") and len(v) > 1:
+        return v
+    return None
+
+
+async def check_user_dump(user_id, value):
+    """Check a user's own Leech Dump chat.
+
+    Returns (chat_id | None, reason). reason is one of:
+    ok | invalid | bot_missing | bot_no_rights | user_not_admin
+    """
+    target = parse_dump_chat(value)
+    if target is None:
+        return None, "invalid"
+    try:
+        chat = await TgClient.bot.get_chat(target)
+        bot_member = await TgClient.bot.get_chat_member(chat.id, TgClient.bot.me.id)
+    except Exception:
+        return None, "bot_missing"
+    ctype = chat.type.name
+    if ctype == "CHANNEL":
+        priv = bot_member.privileges
+        if bot_member.status != ChatMemberStatus.ADMINISTRATOR or not (
+            priv and priv.can_post_messages
+        ):
+            return None, "bot_no_rights"
+    elif ctype in ("GROUP", "SUPERGROUP", "FORUM"):
+        if bot_member.status not in (
+            ChatMemberStatus.OWNER,
+            ChatMemberStatus.ADMINISTRATOR,
+            ChatMemberStatus.MEMBER,
+        ):
+            return None, "bot_missing"
+    else:
+        return None, "invalid"
+    try:
+        member = await TgClient.bot.get_chat_member(chat.id, user_id)
+    except Exception:
+        return None, "user_not_admin"
+    if member.status not in _DUMP_ADMINS:
+        return None, "user_not_admin"
+    return chat.id, "ok"
+
+
+async def get_user_dump(user_id):
+    """Chat id of the user's own Leech Dump if it is usable right now, else None."""
+    raw = user_data.get(user_id, {}).get("LEECH_DUMP_CHAT")
+    if not raw:
+        return None
+    chat_id, why = await check_user_dump(user_id, raw)
+    if not chat_id:
+        LOGGER.info(f"LEECH_DUMP: {user_id}'s dump {raw} not usable ({why})")
+    return chat_id
+
+
 async def check_chatpm(message, button=None):
     user_id = message.from_user.id
+    if await get_user_dump(user_id):
+        return None, button
     if chat_id := user_data.get(user_id, {}).get("CHAT_PM_ID"):
         try:
             member = await TgClient.bot.get_chat_member(chat_id, TgClient.bot.me.id)
