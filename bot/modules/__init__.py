@@ -47,7 +47,12 @@ from .services import start, start_cb, login, ping, log, log_cb
 from .shell import run_shell
 from .stats import bot_stats, stats_pages, get_packages_version
 from .status import task_status, status_pages
-from .users_settings import get_users_settings, edit_user_settings, send_user_settings
+from .users_settings import (
+    get_users_settings,
+    edit_user_settings,
+    send_user_settings,
+    set_leech_dest,
+)
 from .gen_pyro_sess import gen_pyro_string
 from .ytdlp import ytdl, ytdl_leech
 
@@ -123,6 +128,7 @@ __all__ = [
     "get_users_settings",
     "edit_user_settings",
     "send_user_settings",
+    "set_leech_dest",
     "gen_pyro_string",
     "ytdl",
     "ytdl_leech",

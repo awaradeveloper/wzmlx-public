@@ -27,6 +27,7 @@ from ..helper.ext_utils.db_handler import database
 from ..helper.ext_utils.mega_utils import get_mega_account_info
 from ..helper.ext_utils.media_utils import create_thumb
 from ..helper.ext_utils.status_utils import get_readable_file_size
+from ..helper.telegram_helper.bot_commands import BotCommands
 from ..helper.telegram_helper.button_build import ButtonMaker
 from ..helper.telegram_helper.tg_utils import check_user_dump
 from ..helper.telegram_helper.message_utils import (
@@ -101,7 +102,7 @@ user_settings_text = {
     ),
     "LEECH_DUMP_CHAT": (
         "Chat ID or @username",
-        "Your own channel or group for task files and links. Channel: add the bot as admin with Post Messages. Group: add the bot as member. You must be admin there. If unusable, your verified channel is used.",
+        "Your own channel or group for task files and links. Channel: add the bot as admin with Post Messages. Group: add the bot as member. You must be admin there. If the destination is unusable, your verified channel is used instead. Reset removes it.",
         """Send your channel/group ID or @username.
 * Channel: add the bot as admin with Post Messages permission.
 * Group: add the bot to the group.
@@ -1126,10 +1127,42 @@ async def update_user_settings(query, stype="main"):
     await edit_message(query.message, msg, button)
 
 
+async def set_destination_cmd(message, args):
+    """/usetting dest <chat id | @username | reset> - set the Leech Destination directly."""
+    user_id = message.from_user.id
+    if args:
+        value = args[0]
+        if value.lower() in ("reset", "remove", "clear"):
+            user_data.get(user_id, {}).pop("LEECH_DUMP_CHAT", None)
+        else:
+            value, err = await validate_leech_dest(user_id, value)
+            if err:
+                sent = await send_message(message, err)
+                create_task(auto_delete_message(sent, stime=15))
+                return
+            update_user_ldata(user_id, "LEECH_DUMP_CHAT", value)
+        await database.update_user_data(user_id)
+    sent = await send_message(message, "<i>Loading...</i>")
+    if not isinstance(sent, str):
+        await get_menu("LEECH_DUMP_CHAT", sent, user_id)
+
+
+@new_task
+async def set_leech_dest(_, message):
+    """/d <chat id | @username | reset> - set or clear your Leech Destination."""
+    handler_dict[message.from_user.id] = False
+    args = (message.text or "").split()[1:]
+    await set_destination_cmd(message, args)
+
+
 @new_task
 async def send_user_settings(_, message):
     from_user = message.from_user
     handler_dict[from_user.id] = False
+    args = (message.text or "").split()[1:]
+    if args and args[0].lower() in ("dest", "destination"):
+        await set_destination_cmd(message, args[1:])
+        return
     msg, button = await get_user_settings(from_user)
     await send_message(message, msg, button)
 
@@ -1212,6 +1245,20 @@ async def remove_one(_, message, option, rfunc):
 
 
 @new_task
+async def validate_leech_dest(user_id, raw):
+    """-> (value to store, error text). Used by the menu and by the dest command."""
+    raw = (raw or "").strip()
+    chat_id, why = await check_user_dump(user_id, raw)
+    if why == "invalid":
+        return None, "Send a valid channel/group ID (like -100xxxxxxxxxx) or @username."
+    if why == "user_not_admin":
+        return (
+            None,
+            "You must be owner/admin of that chat to use it as your Leech Destination.",
+        )
+    return (chat_id or raw), None
+
+
 async def set_option(_, message, option, rfunc):
     user_id = message.from_user.id
     handler_dict[user_id] = False
@@ -1221,19 +1268,11 @@ async def set_option(_, message, option, rfunc):
             value = get_size_bytes(value)
         value = min(int(value), TgClient.MAX_SPLIT_SIZE)
     elif option == "LEECH_DUMP_CHAT":
-        value = value.strip()
-        chat_id, why = await check_user_dump(user_id, value)
-        if why in ("invalid", "user_not_admin"):
-            err = (
-                "Send a valid channel/group ID (like -100xxxxxxxxxx) or @username."
-                if why == "invalid"
-                else "You must be owner/admin of that chat to use it as your Leech Destination."
-            )
+        value, err = await validate_leech_dest(user_id, value)
+        if err:
             sent = await send_message(message, err)
             create_task(auto_delete_message(sent, stime=15))
             return
-        if chat_id:
-            value = chat_id
     elif option == "EXCLUDED_EXTENSIONS":
         fx = value.split()
         value = ["aria2", "!qB"]
@@ -1432,22 +1471,27 @@ async def get_menu(option, message, user_id):
         if val:
             _, why = await check_user_dump(user_id, val)
             status = {
-                "ok": "Active",
                 "bot_missing": "Bot not in chat",
                 "bot_no_rights": "Bot needs admin",
                 "user_not_admin": "You are not admin",
                 "invalid": "Invalid chat",
-            }[why]
-            val = f"<code>{escape(str(val))}</code> <i>({status})</i>"
+            }.get(why)
+            val = f"<code>{escape(str(val))}</code>" + (
+                f" <i>({status})</i>" if status else ""
+            )
         else:
-            val = "<i>Not Exists</i>"
+            dc = BotCommands.LeechDestCommand
+            val = (
+                "<i>Not set. Add a chat id or @username after cmd: "
+                f"/{dc} -1001234567890 or /{dc} @mychannel</i>"
+            )
 
     if option == "LEECH_DUMP_CHAT":
-        text = f"""〶 <b><i>Leech Destination</i></b>
+        text = f"""〶 <b><i>Leech Destination!</i></b>
 │
 ┖ <b>Destination</b> → {val}
 
-<blockquote>{user_settings_text[option][1]}</blockquote>"""
+<blockquote expandable>{user_settings_text[option][1]}</blockquote>"""
     elif option == "METADATA":
         text = f"""⌬ <b><u>Menu Settings :</u></b>
 │
