@@ -101,31 +101,7 @@ user_settings_text = {
     ),
     "LEECH_DUMP_CHAT": (
         "Chat ID or @username",
-        """Your own channel or group where the bot delivers your task files and links, in addition to the normal leech in the chat where you sent the command.
-
-<b>How to set it</b>
-• Press Set / Change and send the chat ID (<code>-1001234567890</code>) or <code>@username</code>.
-• Or verify a channel with the Join button of Task Checks. A verified channel shows up here automatically.
-
-<b>Requirements</b>
-• Channel: add the bot as admin with Post Messages permission.
-• Group: add the bot to the group.
-• You must be owner/admin of that chat, otherwise it is rejected.
-
-<b>Which chat gets your files</b>
-1. This Leech Dump, when the status shows ✅ Active.
-2. Otherwise your verified channel.
-If neither is usable, the bot asks you to verify a channel or set a dump first.
-
-<b>Status</b>
-✅ Active: bot and you are admin there.
-⚠️ Bot not in chat / needs admin: files go to your verified channel until you fix it.
-⚠️ You are not admin there: this dump is not used.
-
-<b>Good to know</b>
-• Only you can see and change your own dump. The owner's global dump is never shown.
-• Reset removes your dump and your verified channel is used again.
-• Changing it does not affect the owner's dump, the same content still reaches both.""",
+        "Your own channel or group for task files and links. Channel: add the bot as admin with Post Messages. Group: add the bot as member. You must be admin there. If unusable, your verified channel is used.",
         """Send your channel/group ID or @username.
 * Channel: add the bot as admin with Post Messages permission.
 * Group: add the bot to the group.
@@ -486,7 +462,7 @@ async def get_user_settings(from_user, stype="main"):
         else:
             split_size = Config.LEECH_SPLIT_SIZE
         buttons.data_button(
-            "Leech Dump", f"userset {user_id} menu LEECH_DUMP_CHAT"
+            "Destination", f"userset {user_id} menu LEECH_DUMP_CHAT"
         )
         # only the user's OWN dump is shown; the owner/sudo global dump stays hidden
         leech_dest = escape(str(user_dict.get("LEECH_DUMP_CHAT") or "Not Exists"))
@@ -616,7 +592,7 @@ async def get_user_settings(from_user, stype="main"):
 ┠<b> Leech Caption :</b> <code>{escape(lcap)}</code>
 ┠<b> Leech Prefix :</b> <code>{escape(lprefix)}</code>
 ┠<b> Leech Suffix :</b> <code>{escape(lsuffix)}</code>
-┠<b> Leech Dumps :</b> <code>{leech_dest}</code>
+┠<b> Leech Destination :</b> <code>{leech_dest}</code>
 ┠<b> Leech By :</b> <i>{leech_method} session</i>
 ┠<b> Hybrid Leech :</b> <i>{hybrid_leech}</i>
 ┖<b> Thumbnail Layout :</b> <code>{thumb_layout}</code>"""
@@ -1251,7 +1227,7 @@ async def set_option(_, message, option, rfunc):
             err = (
                 "Send a valid channel/group ID (like -100xxxxxxxxxx) or @username."
                 if why == "invalid"
-                else "You must be owner/admin of that chat to use it as your Leech Dump."
+                else "You must be owner/admin of that chat to use it as your Leech Destination."
             )
             sent = await send_message(message, err)
             create_task(auto_delete_message(sent, stime=15))
@@ -1456,23 +1432,23 @@ async def get_menu(option, message, user_id):
         if val:
             _, why = await check_user_dump(user_id, val)
             status = {
-                "ok": "✅ Active",
-                "bot_missing": "⚠️ Bot is not in this chat yet",
-                "bot_no_rights": "⚠️ Bot needs admin (Post Messages)",
-                "user_not_admin": "⚠️ You are not admin there",
-                "invalid": "⚠️ Invalid chat",
+                "ok": "Active",
+                "bot_missing": "Bot not in chat",
+                "bot_no_rights": "Bot needs admin",
+                "user_not_admin": "You are not admin",
+                "invalid": "Invalid chat",
             }[why]
-            val = f"<code>{escape(str(val))}</code> ( {status} )"
+            val = f"<code>{escape(str(val))}</code> <i>({status})</i>"
         else:
-            val = "<b>Not Exists</b>"
+            val = "<i>Not Exists</i>"
 
-    desc = user_settings_text[option][1]
     if option == "LEECH_DUMP_CHAT":
-        desc_line = f"┖ <b>Description</b> →\n<blockquote expandable>{desc}</blockquote>"
-    else:
-        desc_line = f"┖ <b>Description</b> → {desc}"
+        text = f"""〶 <b><i>Leech Destination</i></b>
+│
+┖ <b>Destination</b> → {val}
 
-    if option == "METADATA":
+<blockquote>{user_settings_text[option][1]}</blockquote>"""
+    elif option == "METADATA":
         text = f"""⌬ <b><u>Menu Settings :</u></b>
 │
 ┟ <b>Option</b> → {option}
@@ -1498,7 +1474,7 @@ async def get_menu(option, message, user_id):
 ┠ <b>Option's Value</b> → {val if val else "<b>Not Exists</b>"}
 ┃
 ┠ <b>Default Input Type</b> → {user_settings_text[option][0]}
-{desc_line}
+┖ <b>Description</b> → {user_settings_text[option][1]}
 """
     await edit_message(message, text, buttons.build_menu(2))
 
