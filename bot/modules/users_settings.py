@@ -342,16 +342,14 @@ async def get_user_settings(from_user, stype="main"):
     user_dict = user_data.get(user_id, {})
 
     if stype == "main":
-        buttons.data_button(
-            "General Settings", f"userset {user_id} general", position="header"
-        )
+        buttons.data_button("Universal Settings", f"userset {user_id} universal")
         buttons.data_button("Mirror Settings", f"userset {user_id} mirror")
         buttons.data_button("Leech Settings", f"userset {user_id} leech")
+        # extra menus kept so no existing feature becomes unreachable
+        buttons.data_button("General Settings", f"userset {user_id} general")
         buttons.data_button("Uphoster Settings", f"userset {user_id} uphoster")
         buttons.data_button("FF Media Settings", f"userset {user_id} ffset")
-        buttons.data_button(
-            "Mics Settings", f"userset {user_id} advanced", position="l_body"
-        )
+        buttons.data_button("Mics Settings", f"userset {user_id} advanced")
 
         if user_dict and any(
             key in user_dict
@@ -365,6 +363,7 @@ async def get_user_settings(from_user, stype="main"):
                 "HYBRID_LEECH",
                 "STOP_DUPLICATE",
                 "DEFAULT_UPLOAD",
+                "BOT_PM",
             ]
         ):
             buttons.data_button(
@@ -377,15 +376,43 @@ async def get_user_settings(from_user, stype="main"):
             style=ButtonStyle.DANGER,
         )
 
-        text = f"""⌬ <b>User Settings :</b>
-│
-┟ <b>Name</b> → {user_name}
-┠ <b>UserID</b> → #ID{user_id}
-┠ <b>Username</b> → @{from_user.username}
-┠ <b>Telegram DC</b> → {from_user.dc_id}
-┖ <b>Telegram Lang</b> → {Language.get(lc).display_name() if (lc := from_user.language_code) else "N/A"}"""
+        text = f"""㊂ <b><u>User Settings :</u></b>
 
+┎<b> Name :</b> {user_name} ( <code>{user_id}</code> )
+┠<b> Username :</b> @{from_user.username}
+┠<b> Telegram DC :</b> {from_user.dc_id}
+┖<b> Language :</b> {Language.get(lc).display_name() if (lc := from_user.language_code) else "N/A"}"""
+
+        btns = buttons.build_menu(1)
+
+    elif stype == "universal":
+        buttons.data_button("YT-DLP Options", f"userset {user_id} menu YT_DLP_OPTIONS")
+        if user_dict.get("YT_DLP_OPTIONS", False):
+            ytopt = user_dict["YT_DLP_OPTIONS"]
+        elif "YT_DLP_OPTIONS" not in user_dict and Config.YT_DLP_OPTIONS:
+            ytopt = Config.YT_DLP_OPTIONS
+        else:
+            ytopt = "Not Exists"
+
+        if Config.BOT_PM:
+            bot_pm = "Force Enabled"
+        elif user_dict.get("BOT_PM", False):
+            bot_pm = "Enabled"
+            buttons.data_button("Disable Bot PM", f"userset {user_id} tog BOT_PM f")
+        else:
+            bot_pm = "Disabled"
+            buttons.data_button("Enable Bot PM", f"userset {user_id} tog BOT_PM t")
+
+        buttons.data_button("Back", f"userset {user_id} back", "footer")
+        buttons.data_button(
+            "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
+        )
         btns = buttons.build_menu(2)
+
+        text = f"""㊂ <b><u>Universal Settings : {user_name}</u></b>
+
+┎<b> YT-DLP Options :</b> <b><code>{escape(str(ytopt))}</code></b>
+┖<b> User Bot PM :</b> <code>{bot_pm}</code>"""
 
     elif stype == "general":
         if user_dict.get("DEFAULT_UPLOAD", ""):
@@ -432,14 +459,14 @@ async def get_user_settings(from_user, stype="main"):
         buttons.data_button("Thumbnail", f"userset {user_id} menu THUMBNAIL")
         thumbmsg = "Exists" if await aiopath.exists(thumbpath) else "Not Exists"
         buttons.data_button(
-            "Leech Split Size", f"userset {user_id} menu LEECH_SPLIT_SIZE"
+            "Leech Splits", f"userset {user_id} menu LEECH_SPLIT_SIZE"
         )
         if user_dict.get("LEECH_SPLIT_SIZE", False):
             split_size = user_dict["LEECH_SPLIT_SIZE"]
         else:
             split_size = Config.LEECH_SPLIT_SIZE
         buttons.data_button(
-            "Leech Destination", f"userset {user_id} menu LEECH_DUMP_CHAT"
+            "Leech Dump", f"userset {user_id} menu LEECH_DUMP_CHAT"
         )
         if user_dict.get("LEECH_DUMP_CHAT", False):
             leech_dest = user_dict["LEECH_DUMP_CHAT"]
@@ -562,22 +589,20 @@ async def get_user_settings(from_user, stype="main"):
         )
         btns = buttons.build_menu(2)
 
-        text = f"""⌬ <b>Leech Settings :</b>
-┟ <b>Name</b> → {user_name}
-┃
-┠ Leech Type → <b>{ltype}</b>
-┠ Leech Thumbnail → <b>{thumbmsg}</b>
-┠ Leech Split Size → <b>{get_readable_file_size(split_size)}</b>
-┠ Equal Splits → <b>{equal_splits}</b>
-┠ Media Group → <b>{media_group}</b>
-┠ Leech Prefix → <code>{escape(lprefix)}</code>
-┠ Leech Suffix → <code>{escape(lsuffix)}</code>
-┠ Leech Caption → <code>{escape(lcap)}</code>
-┠ Leech Destination → <code>{leech_dest}</code>
-┠ Leech by <b>{leech_method}</b> session
-┠ Hybrid Leech → <b>{hybrid_leech}</b>
-┖ Thumbnail Layout → <b>{thumb_layout}</b>
-"""
+        text = f"""㊂ <b><u>Leech Settings for {user_name}</u></b>
+
+┎<b> Leech Type :</b> <i>{ltype}</i>
+┠<b> Custom Thumbnail :</b> <i>{thumbmsg}</i>
+┠<b> Leech Split Size :</b> <code>{get_readable_file_size(split_size)}</code>
+┠<b> Equal Splits :</b> <i>{equal_splits}</i>
+┠<b> Media Group :</b> <i>{media_group}</i>
+┠<b> Leech Caption :</b> <code>{escape(lcap)}</code>
+┠<b> Leech Prefix :</b> <code>{escape(lprefix)}</code>
+┠<b> Leech Suffix :</b> <code>{escape(lsuffix)}</code>
+┠<b> Leech Dumps :</b> <code>{leech_dest}</code>
+┠<b> Leech By :</b> <i>{leech_method} session</i>
+┠<b> Hybrid Leech :</b> <i>{hybrid_leech}</i>
+┖<b> Thumbnail Layout :</b> <code>{thumb_layout}</code>"""
 
     elif stype == "uphoster":
         uphoster_service = user_dict.get("UPHOSTER_SERVICE", "gofile")
@@ -876,11 +901,11 @@ async def get_user_settings(from_user, stype="main"):
         )
         btns = buttons.build_menu(2)
 
-        text = f"""⌬ <b>Mirror Settings :</b>
-┟ <b>Name</b> → {user_name}
-┃
-┖ <b>Bot Stop Duplicate</b> → <b>{sd_msg}</b>
-"""
+        text = f"""㊂ <b><u>Mirror/Clone Settings : {user_name}</u></b>
+
+┎<b> RClone Config :</b> <i>{rccmsg}</i>
+┠<b> GDrive Token :</b> <i>{tokenmsg}</i>
+┖<b> Stop Duplicate :</b> <i>{sd_msg}</i>"""
 
     elif stype == "mega":
         mega_email = user_dict.get("MEGA_EMAIL", "")
@@ -1019,14 +1044,6 @@ async def get_user_settings(from_user, stype="main"):
         )
         buttons.data_button("Name Swap", f"userset {user_id} menu NAME_SWAP")
 
-        buttons.data_button("YT-DLP Options", f"userset {user_id} menu YT_DLP_OPTIONS")
-        if user_dict.get("YT_DLP_OPTIONS", False):
-            ytopt = user_dict["YT_DLP_OPTIONS"]
-        elif "YT_DLP_OPTIONS" not in user_dict and Config.YT_DLP_OPTIONS:
-            ytopt = Config.YT_DLP_OPTIONS
-        else:
-            ytopt = "None"
-
         upload_paths = user_dict.get("UPLOAD_PATHS", {})
         if not upload_paths and "UPLOAD_PATHS" not in user_dict and Config.UPLOAD_PATHS:
             upload_paths = Config.UPLOAD_PATHS
@@ -1054,7 +1071,6 @@ async def get_user_settings(from_user, stype="main"):
 ┠ <b>Auto Name Swaps</b> → {ns_msg}
 ┠ <b>Excluded Extensions</b> → <code>{ex_ex}</code>
 ┠ <b>Upload Paths</b> → <b>{upload_paths}</b>
-┠ <b>YT-DLP Options</b> → <code>{ytopt}</code>
 ┖ <b>YT User Cookie File</b> → <b>{user_cookie_msg}</b>"""
     elif stype == "yttools":
         buttons.data_button("YT Description", f"userset {user_id} menu YT_DESP")
@@ -1345,7 +1361,9 @@ async def get_menu(option, message, user_id):
             buttons.data_button("Reset", f"userset {user_id} reset {option}")
         elif await aiopath.exists(file_dict[option]):
             buttons.data_button("Remove", f"userset {user_id} remove {option}")
-    if option in leech_options:
+    if option == "YT_DLP_OPTIONS":
+        back_to = "universal"
+    elif option in leech_options:
         back_to = "leech"
     elif option in rclone_options:
         back_to = "rclone"
@@ -1491,6 +1509,7 @@ async def edit_user_settings(client, query):
     elif data[2] == "setevent":
         await query.answer()
     elif data[2] in [
+        "universal",
         "general",
         "mirror",
         "leech",
@@ -1579,6 +1598,8 @@ async def edit_user_settings(client, query):
             back_to = "mirror"
         elif data[3] in ["USER_TOKENS", "USE_DEFAULT_COOKIE"]:
             back_to = "general"
+        elif data[3] == "BOT_PM":
+            back_to = "universal"
         else:
             back_to = "leech"
         await update_user_settings(query, stype=back_to)
