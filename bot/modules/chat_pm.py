@@ -102,7 +102,14 @@ async def chat_pm_verify(client, query):
             "Make the bot admin with 'Post Messages' permission, then verify.",
             show_alert=True,
         )
-    user_data.setdefault(user.id, {})["CHAT_PM_ID"] = chat.id
+    udata = user_data.setdefault(user.id, {})
+    old_pm = udata.get("CHAT_PM_ID")
+    udata["CHAT_PM_ID"] = chat.id
+    # verified channel shows up as the user's Leech Dump; a different dump the
+    # user chose on their own is left untouched
+    cur_dump = udata.get("LEECH_DUMP_CHAT")
+    if not cur_dump or str(cur_dump).split("|", 1)[0].strip() == str(old_pm):
+        udata["LEECH_DUMP_CHAT"] = chat.id
     await database.update_user_data(user.id)
     await query.answer("Verified ✅")
     _state.pop((chat.id, query.message.id), None)
