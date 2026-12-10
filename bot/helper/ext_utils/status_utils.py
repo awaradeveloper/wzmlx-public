@@ -369,7 +369,7 @@ async def get_readable_message(sid, is_user, page_no=1, status="All", page_step=
     buttons = ButtonMaker()
     if not is_user:
         buttons.data_button(
-            "📜 TStats",
+            "≡",
             f"status {sid} ov",
             position="header",
             style=ButtonStyle.PRIMARY,
@@ -386,7 +386,7 @@ async def get_readable_message(sid, is_user, page_no=1, status="All", page_step=
             if status_value != status:
                 buttons.data_button(label, f"status {sid} st {status_value}")
     buttons.data_button(
-        "♻️ Refresh", f"status {sid} ref", position="header", style=ButtonStyle.PRIMARY
+        "↻", f"status {sid} ref", position="header", style=ButtonStyle.PRIMARY
     )
     button = buttons.build_menu(8)
     msg += await get_bot_stats_quote()
