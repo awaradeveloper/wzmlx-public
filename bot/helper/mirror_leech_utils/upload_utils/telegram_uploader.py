@@ -324,7 +324,7 @@ class TelegramUploader:
     async def _copy_media(self):
         try:
             if self._bot_pm:
-                await TgClient.bot.copy_message(
+                copied = await TgClient.bot.copy_message(
                     chat_id=self._listener.pm_chat_id,
                     from_chat_id=self._sent_msg.chat.id,
                     message_id=self._sent_msg.id,
@@ -332,6 +332,8 @@ class TelegramUploader:
                         self._listener.pm_msg.id if self._listener.pm_msg else None
                     ),
                 )
+                if Config.CHAT_PM and copied and (copied_link := copied.link):
+                    self._listener.pm_links.append(copied_link)
         except Exception as err:
             if not self._listener.is_cancelled:
                 LOGGER.error(f"Failed To Send in BotPM:\n{str(err)}")
