@@ -62,6 +62,7 @@ from .mirror_leech_utils.rclone_utils.list import RcloneList
 from .mirror_leech_utils.status_utils.ffmpeg_status import FFmpegStatus
 from .mirror_leech_utils.status_utils.sevenz_status import SevenZStatus
 from .telegram_helper.bot_commands import BotCommands
+from .telegram_helper.tg_utils import get_user_dump
 from .telegram_helper.message_utils import (
     get_tg_link_message,
     open_category_btns,
@@ -231,6 +232,11 @@ class TaskConfig:
                 raise ValueError(f"NO TOKEN! {token_path} not Exists!")
 
     async def before_start(self):
+        if Config.CHAT_PM:
+            # user's own Leech Dump (channel/group) wins; otherwise the verified channel
+            if dump_chat := await get_user_dump(self.user_id):
+                self.pm_chat_id = dump_chat
+                self.bot_pm = dump_chat != self.message.chat.id
         self.name_swap = (
             self.name_swap
             or self.user_dict.get("NAME_SWAP", False)
@@ -451,7 +457,10 @@ class TaskConfig:
                 ) != self.get_config_path(self.up_dest):
                     raise ValueError("You must use the same config to clone!")
         else:
-            self.leech_dest = self.up_dest or self.user_dict.get("LEECH_DUMP_CHAT")
+            # with CHAT_PM the user's dump is delivered through pm_chat_id (no double copy)
+            self.leech_dest = self.up_dest or (
+                "" if Config.CHAT_PM else self.user_dict.get("LEECH_DUMP_CHAT")
+            )
             self.up_dest = Config.LEECH_DUMP_CHAT
             self.hybrid_leech = TgClient.IS_PREMIUM_USER and (
                 self.user_dict.get("HYBRID_LEECH")
