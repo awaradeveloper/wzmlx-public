@@ -65,6 +65,9 @@ from ..telegram_helper.message_utils import (
 )
 
 
+QUOTE_PAD = "\u2800" * 7  # invisible padding so the quote is not squeezed narrow
+
+
 def task_by_name(user, fallback=""):
     # Full name; the username (if any) stays hidden inside the name as a link.
     if not user:
@@ -463,10 +466,12 @@ class TaskListener(TaskConfig):
             name_html = f"<b><i>{escape(self.name)}</i></b>"
             single_link = next(iter(files)) if files and len(files) == 1 else None
             if single_link:
+                if Config.CHAT_PM and self.bot_pm and len(self.pm_links) == 1:
+                    single_link = self.pm_links[0]  # copy in the user's own channel
                 name_html = f"<a href='{single_link}'>{name_html}</a>"
             msg = (
                 f"{name_html}\n"
-                f"<blockquote>Task Size: {get_readable_file_size(self.size)}\n"
+                f"<blockquote>Task Size: {get_readable_file_size(self.size)}{QUOTE_PAD}\n"
                 f"Time Taken: {get_readable_time(time() - self.message.date.timestamp())}\n"
                 f"In Mode: {self.mode[0]}\n"
                 f"Out Mode: {self.mode[1]}\n"
@@ -482,7 +487,14 @@ class TaskListener(TaskConfig):
             if not files and not self.is_super_chat:
                 await send_message(self.message, msg)
             elif single_link:
-                await send_message(self.pm_chat_id if self.bot_pm else self.message, msg)
+                if Config.CHAT_PM and self.bot_pm:
+                    # the user's channel only gets the file; summary stays in the chat
+                    if not self.is_super_chat:
+                        await send_message(self.message, msg)
+                else:
+                    await send_message(
+                        self.pm_chat_id if self.bot_pm else self.message, msg
+                    )
             else:
                 log_chat = self.pm_chat_id if self.bot_pm else self.message
                 msg += "〶 <b><u>Files List :</u></b>\n"
