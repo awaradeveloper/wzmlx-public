@@ -1,4 +1,4 @@
-from asyncio import create_task, sleep
+from asyncio import create_task, sleep, to_thread
 from ast import literal_eval
 from pyrogram.enums import ButtonStyle
 from functools import partial
@@ -15,7 +15,7 @@ from pyrogram.filters import create
 from pyrogram.handlers import MessageHandler
 
 
-from .. import auth_chats, excluded_extensions, sudo_users, user_data
+from .. import LOGGER, auth_chats, excluded_extensions, sudo_users, user_data
 from ..core.config_manager import Config
 from ..core.tg_client import TgClient
 from ..helper.ext_utils.bot_utils import (
@@ -24,6 +24,16 @@ from ..helper.ext_utils.bot_utils import (
     update_user_ldata,
 )
 from ..helper.ext_utils.db_handler import database
+from ..helper.ext_utils.user_backup import (
+    DUMP_KEY,
+    FILE_LABELS,
+    MAX_ZIP,
+    BackupError,
+    build_backup_zip,
+    read_backup_zip,
+    sanitize_settings,
+    write_user_files,
+)
 from ..helper.ext_utils.mega_utils import get_mega_account_info
 from ..helper.ext_utils.media_utils import create_thumb
 from ..helper.ext_utils.status_utils import get_readable_file_size
@@ -348,6 +358,7 @@ async def get_user_settings(from_user, stype="main"):
         buttons.data_button("Universal Settings", f"userset {user_id} universal")
         buttons.data_button("Mirror Settings", f"userset {user_id} mirror")
         buttons.data_button("Leech Settings", f"userset {user_id} leech")
+        buttons.data_button("Advance", f"userset {user_id} advance")
         buttons.data_button(
             "Close",
             f"userset {user_id} close",
@@ -410,6 +421,34 @@ async def get_user_settings(from_user, stype="main"):
 
 ┎<b> YT-DLP Options :</b> <b><code>{escape(str(ytopt))}</code></b>
 ┖<b> User Bot PM :</b> <code>{bot_pm}</code>"""
+
+    elif stype == "advance":
+        buttons.data_button("Backup/Restore", f"userset {user_id} backup")
+        buttons.data_button("Back", f"userset {user_id} back", "footer")
+        buttons.data_button(
+            "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
+        )
+        btns = buttons.build_menu(1)
+
+        text = f"""㊂ <b><u>Advance Settings : {user_name}</u></b>
+
+┖<b> Backup/Restore :</b> <i>Export or import all your settings and files.</i>"""
+
+    elif stype == "backup":
+        buttons.data_button("Export", f"userset {user_id} export")
+        buttons.data_button("Import", f"userset {user_id} import")
+        buttons.data_button("Back", f"userset {user_id} back advance", "footer")
+        buttons.data_button(
+            "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
+        )
+        btns = buttons.build_menu(2)
+
+        text = f"""㊂ <b><u>Backup/Restore : {user_name}</u></b>
+
+┎<b> Export :</b> <i>Sends a backup zip to your PM. Keep it private.</i>
+┠<b> Import :</b> <i>Upload an exported zip to restore it.</i>
+┠<b> Includes :</b> <i>Settings, thumbnail, rclone config, token.pickle, cookie file.</i>
+┖<b> Portable :</b> <i>Works on another Telegram account too.</i>"""
 
     elif stype == "general":
         if user_dict.get("DEFAULT_UPLOAD", ""):
@@ -1127,6 +1166,118 @@ async def update_user_settings(query, stype="main"):
     await edit_message(query.message, msg, button)
 
 
+async def export_backup(query):
+    """Send the user's backup zip to their PM (never to the group)."""
+    user_id = query.from_user.id
+    folder = f"{getcwd()}/backups"
+    await makedirs(folder, exist_ok=True)
+    out = f"{folder}/{user_id}_{int(time())}.zip"
+    try:
+        try:
+            info = await to_thread(
+                build_backup_zip, user_id, dict(user_data.get(user_id, {})), out
+            )
+        except Exception as e:
+            LOGGER.error(f"Backup export failed for {user_id}: {e}")
+            return await query.answer("Export failed. Try again.", show_alert=True)
+        if not info["settings"] and not info["files"]:
+            return await query.answer("Nothing to back up yet.", show_alert=True)
+        parts = [f"{info['settings']} settings"] + [
+            FILE_LABELS[k] for k in info["files"]
+        ]
+        try:
+            await TgClient.bot.send_document(
+                user_id,
+                out,
+                caption=(
+                    f"Settings backup ({', '.join(parts)}). Keep this file "
+                    "private, it contains your tokens and configs."
+                ),
+                file_name=f"settings_backup_{user_id}.zip",
+            )
+        except Exception as e:
+            LOGGER.error(f"Backup PM failed for {user_id}: {e}")
+            return await query.answer(
+                "Could not message you. Start the bot in PM first, then try again.",
+                show_alert=True,
+            )
+        await query.answer("Backup sent to your PM.", show_alert=True)
+    finally:
+        if await aiopath.exists(out):
+            await remove(out)
+
+
+@new_task
+async def import_backup(_, message, rfunc):
+    """Restore settings and files from an exported zip (merge, never wipe)."""
+    user_id = message.from_user.id
+    handler_dict[user_id] = False
+    doc = message.document
+    folder = f"{getcwd()}/backups"
+    tmp = f"{folder}/in_{user_id}_{int(time())}.zip"
+    rows, error = [], None
+    try:
+        if not (doc.file_name or "").lower().endswith(".zip"):
+            raise BackupError("Send the .zip backup file.")
+        if doc.file_size and doc.file_size > MAX_ZIP:
+            raise BackupError("This file is too large to be a backup.")
+        await makedirs(folder, exist_ok=True)
+        await message.download(file_name=tmp)
+        raw, files, notes = await to_thread(read_backup_zip, tmp)
+        clean, dump, skipped = sanitize_settings(
+            raw, max_split=TgClient.MAX_SPLIT_SIZE
+        )
+        if dump is not None:
+            value, err = await validate_leech_dest(user_id, str(dump))
+            if err:
+                skipped += 1
+                notes.append("destination skipped (you are not admin there)")
+            else:
+                clean[DUMP_KEY] = value
+        written = await to_thread(write_user_files, user_id, files)
+        for key, rel in written.items():
+            path = rel if key == "THUMBNAIL" else f"{getcwd()}/{rel}"
+            update_user_ldata(user_id, key, path)
+            await database.update_user_doc(user_id, key, path)
+        for key, value in clean.items():
+            update_user_ldata(user_id, key, value)
+        await database.update_user_data(user_id)
+        rows.append(
+            (
+                "Settings",
+                f"{len(clean)} restored" + (f", {skipped} skipped" if skipped else ""),
+            )
+        )
+        rows.append(("Files", ", ".join(FILE_LABELS[k] for k in written) or "None"))
+        rows += [("Note", n) for n in notes]
+    except BackupError as e:
+        error = str(e)
+    except Exception as e:
+        LOGGER.error(f"Backup import failed for {user_id}: {e}")
+        error = "Could not restore this backup."
+    finally:
+        if await aiopath.exists(tmp):
+            await remove(tmp)
+        await delete_message(message)  # the zip holds secrets, do not leave it
+    if error:
+        text = (
+            "〶 <b><i>Import Failed!</i></b>\n│\n"
+            f"┖ <b>Reason</b> → <i>{escape(error)}</i>"
+        )
+    else:
+        body = "\n".join(
+            f"{'┖' if i == len(rows) - 1 else '┠'} <b>{k}</b> → <i>{escape(v)}</i>"
+            for i, (k, v) in enumerate(rows)
+        )
+        text = f"〶 <b><i>Backup Restored!</i></b>\n│\n{body}"
+    try:
+        sent = await TgClient.bot.send_message(message.chat.id, text)
+        create_task(auto_delete_message(sent, stime=20))
+    except Exception as e:
+        LOGGER.error(f"Backup result message failed: {e}")
+    await rfunc()
+
+
 async def set_destination_cmd(message, args):
     """/usetting dest <chat id | @username | reset> - set the Leech Destination directly."""
     user_id = message.from_user.id
@@ -1581,6 +1732,8 @@ async def edit_user_settings(client, query):
         await query.answer()
     elif data[2] in [
         "universal",
+        "advance",
+        "backup",
         "general",
         "mirror",
         "leech",
@@ -1597,6 +1750,26 @@ async def edit_user_settings(client, query):
     ]:
         await query.answer()
         await update_user_settings(query, data[2])
+    elif data[2] == "export":
+        await export_backup(query)
+    elif data[2] == "import":
+        await query.answer()
+        buttons = ButtonMaker()
+        buttons.data_button("Back", f"userset {user_id} backup")
+        buttons.data_button(
+            "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
+        )
+        text = (
+            "㊂ <b><u>Import Backup</u></b>\n\n"
+            "<i>Send the .zip you exported earlier. Only what is inside it is "
+            "restored, everything else stays as it is. Your upload is deleted "
+            "after it is read.</i>\n"
+            "┖ <b>Time Left :</b> <code>60 sec</code>"
+        )
+        await edit_message(message, text, buttons.build_menu(2))
+        rfunc = partial(update_user_settings, query, "backup")
+        pfunc = partial(import_backup, rfunc=rfunc)
+        await event_handler(client, query, pfunc, rfunc, document=True)
     elif data[2] == "mega":
         await query.answer()
         msg, button = await get_user_settings(query.from_user, "mega")
