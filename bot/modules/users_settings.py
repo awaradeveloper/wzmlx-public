@@ -358,7 +358,7 @@ async def get_user_settings(from_user, stype="main"):
         buttons.data_button("Universal Settings", f"userset {user_id} universal")
         buttons.data_button("Mirror Settings", f"userset {user_id} mirror")
         buttons.data_button("Leech Settings", f"userset {user_id} leech")
-        buttons.data_button("Advance", f"userset {user_id} advance")
+        buttons.data_button("Advance Settings", f"userset {user_id} advance")
         buttons.data_button(
             "Close",
             f"userset {user_id} close",

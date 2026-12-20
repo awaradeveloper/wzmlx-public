@@ -5,7 +5,7 @@ from asyncio import (
     sleep,
 )
 from ast import literal_eval
-from pyrogram.enums import ButtonStyle
+from pyrogram.enums import ButtonStyle, ChatMemberStatus
 from functools import partial
 from io import BytesIO
 from os import getcwd, getenv
@@ -53,7 +53,9 @@ from ..helper.ext_utils.task_manager import start_from_queued
 from ..helper.mirror_leech_utils.rclone_utils.serve import rclone_serve_booter
 from ..helper.telegram_helper.button_build import ButtonMaker
 from ..helper.telegram_helper.bot_commands import BotCommands
+from ..helper.telegram_helper.tg_utils import parse_dump_chat
 from ..helper.telegram_helper.message_utils import (
+    auto_delete_message,
     delete_message,
     edit_message,
     send_file,
@@ -371,6 +373,20 @@ async def get_buttons(key=None, edit_type=None, edit_mode=False):
                 msg = "<i>Send one server as dictionary <code>{}</code>, like in config.py without <code>[]</code>.</i>\n┖ <b>Time Left :</b> <code>60 sec</code>"
             else:
                 msg = f"<i>Send a valid value for <code>{key}</code> in server <code>{Config.USENET_SERVERS[index]['name']}</code>.</i> Current value is <code>{Config.USENET_SERVERS[index][key]}</code>\n┖ <b>Time Left :</b> <code>60 sec</code>"
+        elif edit_type == "pickchat":
+            buttons.data_button("Back", f"botset editvar {key}", style=ButtonStyle.PRIMARY)
+            buttons.data_button("Close", "botset close", style=ButtonStyle.DANGER)
+            msg = (
+                f"<b>Variable:</b> <code>{key}</code>\n\n"
+                "<b>Channel/Group select karo, koi ek tarika:</b>\n"
+                "┠ Channel/Group ka koi bhi message yahan <b>forward</b> karo\n"
+                "┠ ya <code>@username</code> / <code>t.me/username</code> link bhejo\n"
+                "┠ ya Chat ID bhejo, jaise <code>-100123456789</code>\n"
+                "┃\n"
+                "┠ <b>Note:</b> Bot us chat mein add hona chahiye. Channel mein bot ko "
+                "admin banao (Post Messages permission ke saath).\n"
+                "┖ <b>Time Left :</b> <code>60 sec</code>"
+            )
         elif edit_type == "editvar":
             msg = f"<b>Variable:</b> <code>{key}</code>\n\n"
             msg += f"<b>Description:</b> {DEFAULT_DESP.get(key, 'No Description Provided')}\n\n"
@@ -389,6 +405,10 @@ async def get_buttons(key=None, edit_type=None, edit_mode=False):
                     )
                 else:
                     buttons.data_button("Stop Edit", f"botset editvar {key}")
+                if key == "LEECH_DUMP_CHAT":
+                    buttons.data_button(
+                        "Channel/Group", f"botset pickchat {key}", style=ButtonStyle.PRIMARY
+                    )
             else:
                 msg += "<i>Choose a valid value for the above Var</i>\n\n"
                 buttons.data_button("True", f"botset boolvar {key} on")
@@ -715,6 +735,78 @@ async def edit_variable(_, message, pre_message, key):
     elif key == "USENET_SERVERS":
         for s in value:
             await sabnzbd_client.set_special_config("servers", s)
+
+
+def _forwarded_chat(message):
+    chat = getattr(message, "forward_from_chat", None)
+    if chat is None:
+        origin = getattr(message, "forward_origin", None)
+        chat = getattr(origin, "chat", None) or getattr(origin, "sender_chat", None)
+    return chat
+
+
+@new_task
+async def pick_chat(_, message, pre_message, key):
+    handler_dict[message.chat.id] = False
+    target = None
+    if fchat := _forwarded_chat(message):
+        target = fchat.id
+    elif message.text:
+        text = message.text.strip()
+        if "t.me/" in text:
+            parts = text.split("t.me/", 1)[1].split("?")[0].strip("/").split("/")
+            if parts[0] == "c" and len(parts) > 1 and parts[1].isdigit():
+                target = int(f"-100{parts[1]}")
+            elif parts[0] and not parts[0].startswith("+") and parts[0] != "joinchat":
+                target = f"@{parts[0]}"
+        else:
+            target = parse_dump_chat(text)
+
+    err = chat = None
+    if target is None:
+        err = (
+            "Chat samajh nahi aaya. Channel/Group se message forward karo, "
+            "ya @username / Chat ID bhejo. (Private invite link se kaam nahi hota.)"
+        )
+    else:
+        try:
+            chat = await TgClient.bot.get_chat(target)
+            bot_member = await TgClient.bot.get_chat_member(
+                chat.id, TgClient.bot.me.id
+            )
+        except Exception:
+            err = "Chat nahi mila ya bot us chat mein add nahi hai. Pehle bot ko add karo."
+        else:
+            ctype = chat.type.name
+            if ctype == "CHANNEL":
+                priv = bot_member.privileges
+                if bot_member.status != ChatMemberStatus.ADMINISTRATOR or not (
+                    priv and priv.can_post_messages
+                ):
+                    err = "Bot ko channel mein admin banao aur 'Post Messages' permission do."
+            elif ctype in ("GROUP", "SUPERGROUP", "FORUM"):
+                if bot_member.status not in (
+                    ChatMemberStatus.OWNER,
+                    ChatMemberStatus.ADMINISTRATOR,
+                    ChatMemberStatus.MEMBER,
+                ):
+                    err = "Bot is group ka member nahi hai."
+            else:
+                err = "Sirf Channel ya Group select kar sakte ho."
+
+    if err:
+        await update_buttons(pre_message, key, "editvar", False)
+        sent = await send_message(message, f"❌ {err}")
+        return await auto_delete_message(sent, message, stime=8)
+
+    Config.set(key, chat.id)
+    await update_buttons(pre_message, key, "editvar", False)
+    await delete_message(message)
+    await database.update_config({key: chat.id})
+    sent = await send_message(
+        pre_message, f"✅ {key} set: <b>{chat.title}</b> (<code>{chat.id}</code>)"
+    )
+    await auto_delete_message(sent, stime=6)
 
 
 @new_task
@@ -1180,7 +1272,7 @@ async def import_settings(_, message, pre_message, key):
     await send_message(pre_message, text, buttons.build_menu(1))
 
 
-async def event_handler(client, query, pfunc, rfunc, document=False):
+async def event_handler(client, query, pfunc, rfunc, document=False, forward=False):
     chat_id = query.message.chat.id
     handler_dict[chat_id] = True
     start_time = update_time = time()
@@ -1190,7 +1282,11 @@ async def event_handler(client, query, pfunc, rfunc, document=False):
         return bool(
             user.id == query.from_user.id
             and event.chat.id == chat_id
-            and (event.text or event.document and document)
+            and (
+                event.text
+                or event.document and document
+                or forward and _forwarded_chat(event) is not None
+            )
         )
 
     handler = client.add_handler(
@@ -1400,6 +1496,13 @@ async def edit_bot_settings(client, query):
             await event_handler(client, query, pfunc, rfunc)
         else:
             await update_buttons(message, key, "editvar", False)
+    elif data[1] == "pickchat":
+        await query.answer()
+        key = data[2]
+        await update_buttons(message, key, "pickchat", True)
+        pfunc = partial(pick_chat, pre_message=message, key=key)
+        rfunc = partial(update_buttons, message, key, "editvar", False)
+        await event_handler(client, query, pfunc, rfunc, forward=True)
     elif data[1] == "boolvar":
         await query.answer()
         key = data[2]
