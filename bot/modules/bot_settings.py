@@ -11,6 +11,8 @@ from io import BytesIO
 from os import getcwd, getenv
 from shlex import quote as shlex_quote
 from time import time
+from json import dumps as json_dumps, loads as json_loads
+from time import strftime
 
 from aiofiles import open as aiopen
 from aiofiles.os import path as aiopath
@@ -269,6 +271,62 @@ ONOFF_VARS = [
 ]
 
 
+BACKUP_TYPE = "wzmlx_bot_settings"
+BACKUP_MAX_SIZE = 1024 * 1024
+# Never exported and never imported: frozen variables, identity, deploy and access variables.
+BACKUP_SKIP_VARS = PROTECTED_VARS | {
+    "AS_DOCUMENT",
+    "AUTHORIZED_CHATS",
+    "BASE_URL",
+    "BOT_TOKEN",
+    "HELPER_TOKENS",
+    "HELPER_STRINGS",
+    "BOT_MAX_TASKS",
+    "BOT_PM",
+    "CHAT_PM",
+    "CMD_SUFFIX",
+    "UPSTREAM_REPO",
+    "UPSTREAM_BRANCH",
+    "UPDATE_PKGS",
+    "WEB_ACCESS_PASSWORD",
+}
+
+
+def _backup_value_ok(current, value):
+    if isinstance(current, bool):
+        return isinstance(value, bool)
+    if isinstance(current, list):
+        return isinstance(value, list)
+    if isinstance(current, dict):
+        return isinstance(value, dict)
+    if isinstance(current, (int, float)):
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, (str, int, float)) and not isinstance(value, bool)
+
+
+def _backup_clean_value(key, value):
+    if key == "DEFAULT_UPLOAD":
+        return "gd" if value == "gd" else "rc"
+    if key in ("RCLONE_SERVE_URL", "INDEX_URL", "SEARCH_API_LINK") and isinstance(
+        value, str
+    ):
+        return value.strip().strip("/")
+    if key == "LEECH_SPLIT_SIZE":
+        return min(value, TgClient.MAX_SPLIT_SIZE) if value > 0 else TgClient.MAX_SPLIT_SIZE
+    if key in ("HYBRID_LEECH", "USER_TRANSMISSION"):
+        return bool(value and TgClient.IS_PREMIUM_USER)
+    return value
+
+
+def _backup_names(names, limit=15):
+    if not names:
+        return ""
+    shown = ", ".join(f"<code>{n}</code>" for n in names[:limit])
+    if len(names) > limit:
+        shown += f" +{len(names) - limit} more"
+    return f"\n┃ {shown}"
+
+
 async def get_buttons(key=None, edit_type=None, edit_mode=False):
     buttons = ButtonMaker()
     if key is None:
@@ -279,6 +337,7 @@ async def get_buttons(key=None, edit_type=None, edit_mode=False):
         buttons.data_button("Aria2c Settings", "botset aria")
         buttons.data_button("Sabnzbd Settings", "botset nzb")
         buttons.data_button("JDownloader Sync", "botset syncjd")
+        buttons.data_button("Backup / Restore", "botset backup open")
         buttons.data_button("Close", "botset close", style=ButtonStyle.DANGER)
         msg = "Bot Settings:"
     elif edit_type is not None:
@@ -403,6 +462,24 @@ async def get_buttons(key=None, edit_type=None, edit_mode=False):
 ┖ <b>Note:</b> Changing .netrc will not take effect for aria2c until restart."""
         if edit_mode:
             msg += "\n\n<i>Send the file name to delete the file, file to save the file & for new file create, follow below format.</i> \n\n<b>Format:</b> \n<code>file_name\n\ncontents of file</code></i>\n┖ <b>Time Left :</b> <code>60 sec</code>"
+    elif key == "backup":
+        if edit_mode:
+            buttons.data_button("Stop Import", "botset backup stop", position="header")
+        else:
+            buttons.data_button("Export Settings", "botset backup export")
+            buttons.data_button("Import Settings", "botset backup import")
+        buttons.data_button("Back", "botset back", position="footer")
+        buttons.data_button(
+            "Close", "botset close", position="footer", style=ButtonStyle.DANGER
+        )
+        msg = """⌬ <b><u>Backup / Restore Settings</u></b>
+┃
+┠ <b>Export Settings</b> → Get all bot settings as a <code>.json</code> file.
+┠ <b>Import Settings</b> → Send an exported <code>.json</code> file to restore them.
+┃
+┖ <b>Note:</b> Token, owner, sudo, database, deploy & web variables are never exported or imported."""
+        if edit_mode:
+            msg += "\n\n<i>Send the backup <code>.json</code> file now.</i>\n┖ <b>Time Left :</b> <code>60 sec</code>"
     elif key == "aria":
         for k in list(aria2_options.keys())[start : 10 + start]:
             if k not in ["checksum", "index-out", "out", "pause", "select-file"]:
@@ -937,6 +1014,173 @@ async def update_private_file(_, message, pre_message, key, new_file=False):
     await database.update_private_file(file_name)
 
 
+async def export_settings(message):
+    settings = {
+        k: v for k, v in Config.get_all().items() if k not in BACKUP_SKIP_VARS
+    }
+    payload = {"_type": BACKUP_TYPE, "_version": 1, "settings": settings}
+    data = json_dumps(payload, indent=2, ensure_ascii=False, default=str)
+    with BytesIO(data.encode("utf-8")) as out_file:
+        out_file.name = f"bot_settings_{strftime('%Y%m%d_%H%M%S')}.json"
+        await send_file(
+            message,
+            out_file,
+            caption="⌬ <b>Bot Settings Backup</b>\n┖ Contains API keys & passwords, keep this file private!",
+        )
+
+
+async def _apply_backup_effects(changed):
+    keys = set(changed)
+    try:
+        if "EXCLUDED_EXTENSIONS" in keys:
+            excluded_extensions.clear()
+            excluded_extensions.extend(["aria2", "!qB"])
+            for x in str(Config.EXCLUDED_EXTENSIONS).split():
+                excluded_extensions.append(x.lstrip(".").strip().lower())
+        if keys & {"GDRIVE_ID", "INDEX_URL"}:
+            has_main = bool(drives_names) and drives_names[0] == "Main"
+            if "GDRIVE_ID" in keys:
+                if Config.GDRIVE_ID and has_main:
+                    drives_ids[0] = Config.GDRIVE_ID
+                elif Config.GDRIVE_ID:
+                    drives_names.insert(0, "Main")
+                    drives_ids.insert(0, Config.GDRIVE_ID)
+                    index_urls.insert(0, Config.INDEX_URL)
+                    has_main = True
+                elif has_main:
+                    drives_names.pop(0)
+                    drives_ids.pop(0)
+                    index_urls.pop(0)
+                    has_main = False
+            if "INDEX_URL" in keys and has_main:
+                index_urls[0] = Config.INDEX_URL
+        if (
+            "STATUS_UPDATE_INTERVAL" in keys
+            and len(task_dict) != 0
+            and (st := intervals["status"])
+        ):
+            for cid, intvl in list(st.items()):
+                intvl.cancel()
+                intervals["status"][cid] = SetInterval(
+                    Config.STATUS_UPDATE_INTERVAL, update_status_message, cid
+                )
+        if "TORRENT_TIMEOUT" in keys:
+            await TorrentManager.change_aria2_option(
+                "bt-stop-timeout", f"{Config.TORRENT_TIMEOUT}"
+            )
+            await database.update_aria2("bt-stop-timeout", f"{Config.TORRENT_TIMEOUT}")
+        if (
+            keys & {"INC_TASK_NOTIFY", "INC_TASK_RESUME"}
+            and not Config.INC_TASK_NOTIFY
+            and not Config.INC_TASK_RESUME
+            and Config.DATABASE_URL
+        ):
+            await database.trunc_table("tasks")
+        if keys & {"SEARCH_PLUGINS", "SEARCH_API_LINK"}:
+            await initiate_search_tools()
+        if keys & {"QUEUE_ALL", "QUEUE_DOWNLOAD", "QUEUE_UPLOAD"}:
+            await start_from_queued()
+        if keys & {
+            "RCLONE_SERVE_URL",
+            "RCLONE_SERVE_PORT",
+            "RCLONE_SERVE_USER",
+            "RCLONE_SERVE_PASS",
+        }:
+            await rclone_serve_booter()
+        if keys & {"JD_EMAIL", "JD_PASS"}:
+            await jdownloader.boot()
+        if "RSS_DELAY" in keys:
+            add_job()
+        if "USENET_SERVERS" in keys:
+            for s in Config.USENET_SERVERS:
+                await sabnzbd_client.set_special_config("servers", s)
+    except Exception as e:
+        LOGGER.error(f"Settings import: applying changes failed: {e}", exc_info=True)
+
+
+@new_task
+async def import_settings(_, message, pre_message, key):
+    handler_dict[message.chat.id] = False
+    doc = message.document
+    if not doc:
+        await send_message(
+            message, "Send the exported backup as a <code>.json</code> file!"
+        )
+        return await update_buttons(pre_message, key)
+    if doc.file_size and doc.file_size > BACKUP_MAX_SIZE:
+        await send_message(message, "Backup file is too large! Max size is 1 MB.")
+        await delete_message(message)
+        return await update_buttons(pre_message, key)
+    fpath = f"{getcwd()}/backup_import_{message.id}.json"
+    raw = None
+    try:
+        await message.download(file_name=fpath)
+        async with aiopen(fpath, "r", encoding="utf-8") as f:
+            raw = json_loads(await f.read())
+    except Exception as e:
+        LOGGER.error(f"Settings import: cannot read backup file: {e}")
+    finally:
+        if await aiopath.exists(fpath):
+            await remove(fpath)
+    await delete_message(message)
+    if (
+        not isinstance(raw, dict)
+        or raw.get("_type") != BACKUP_TYPE
+        or not isinstance(raw.get("settings"), dict)
+    ):
+        await send_message(
+            pre_message,
+            "Invalid backup file! Send a file exported from Backup / Restore.",
+        )
+        return await update_buttons(pre_message, key)
+
+    changed, skipped, invalid, unchanged, unknown = {}, [], [], 0, 0
+    for name, value in raw["settings"].items():
+        if name in BACKUP_SKIP_VARS:
+            skipped.append(name)
+            continue
+        if name.startswith("_") or not hasattr(Config, name):
+            unknown += 1
+            continue
+        current = Config.get(name)
+        if callable(current):
+            unknown += 1
+            continue
+        if not _backup_value_ok(current, value):
+            invalid.append(name)
+            continue
+        if name == "USENET_SERVERS" and not all(
+            isinstance(s, dict) and all(s.get(fld) for fld in REQUIRED_SERVER_FIELDS)
+            for s in value
+        ):
+            invalid.append(name)
+            continue
+        value = _backup_clean_value(name, value)
+        if current == value:
+            unchanged += 1
+            continue
+        changed[name] = value
+
+    for name, value in changed.items():
+        setattr(Config, name, value)
+    if changed:
+        await _apply_backup_effects(changed)
+        await database.update_config(changed)
+
+    buttons = ButtonMaker()
+    buttons.data_button("Close", "botset close", style=ButtonStyle.DANGER)
+    text = (
+        "⌬ <b><u>Settings Import Result</u></b>\n"
+        f"┠ <b>Updated :</b> <code>{len(changed)}</code>{_backup_names(list(changed))}\n"
+        f"┠ <b>Unchanged :</b> <code>{unchanged}</code>\n"
+        f"┠ <b>Protected (skipped) :</b> <code>{len(skipped)}</code>\n"
+        f"┠ <b>Unknown (skipped) :</b> <code>{unknown}</code>\n"
+        f"┖ <b>Invalid value :</b> <code>{len(invalid)}</code>{_backup_names(invalid)}"
+    )
+    await update_buttons(pre_message, key)
+    await send_message(pre_message, text, buttons.build_menu(1))
+
+
 async def event_handler(client, query, pfunc, rfunc, document=False):
     chat_id = query.message.chat.id
     handler_dict[chat_id] = True
@@ -1133,6 +1377,17 @@ async def edit_bot_settings(client, query):
                 key=data[1],
                 new_file=data[2] == "new",
             )
+            rfunc = partial(update_buttons, message, data[1])
+            await event_handler(client, query, pfunc, rfunc, True)
+    elif data[1] == "backup":
+        await query.answer()
+        if data[2] in ("open", "stop"):
+            await update_buttons(message, data[1])
+        elif data[2] == "export":
+            await export_settings(message)
+        elif data[2] == "import":
+            await update_buttons(message, data[1], edit_mode=True)
+            pfunc = partial(import_settings, pre_message=message, key=data[1])
             rfunc = partial(update_buttons, message, data[1])
             await event_handler(client, query, pfunc, rfunc, True)
     elif data[1] == "editvar":
